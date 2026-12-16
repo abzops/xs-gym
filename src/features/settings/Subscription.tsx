@@ -2,11 +2,11 @@
 // The owner picks a price, pays on Razorpay's page and comes back here with
 // ?billing=<payment id>; the server confirms with Razorpay before anything changes.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CreditCard, RefreshCw } from 'lucide-react';
+import { CircleCheck, CreditCard, RefreshCw } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { useGym } from '../../app/gym';
-import { Notice } from '../../components/ui';
+import { Notice, Sheet } from '../../components/ui';
 import { checkSubscriptionPayment, loadBillingStatus, loadPrices, loadSubscriptionPayments, startSubscriptionPayment, type SaasPayment } from '../../lib/billingApi';
 import { formatDate } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
@@ -25,6 +25,10 @@ export function SubscriptionSection() {
   const qc = useQueryClient();
   const [params, setParams] = useSearchParams();
   const returned = params.get('billing');
+  const location = useLocation();
+  useEffect(() => {
+    if (location.hash === '#subscription') document.getElementById('subscription')?.scrollIntoView();
+  }, [location]);
 
   // Payment is open with live keys, or with test keys only for Xelorsoft's test gyms.
   const billing = useQuery({ queryKey: ['saas-billing-status'], queryFn: loadBillingStatus, enabled: owner, staleTime: 10 * 60_000, retry: 1 });
@@ -44,11 +48,22 @@ export function SubscriptionSection() {
 
   // Back from Razorpay: confirm on the server, then refresh the gym.
   const [result, setResult] = useState<{ status: SaasPayment['status']; paid_until?: string | null } | null>(null);
+  const [confirmedId, setConfirmedId] = useState<string | null>(null);
+  const dismissReceipt = () => {
+    setConfirmedId(null);
+    const next = new URLSearchParams(params);
+    next.delete('billing');
+    setParams(next, { replace: true });
+  };
   const check = useMutation({
     mutationFn: (id: string) => checkSubscriptionPayment(gym.id, id),
-    onSuccess: async (r) => {
+    onSuccess: async (r, id) => {
       setResult(r);
-      if (r.status === 'paid') await qc.invalidateQueries({ queryKey: ['gym'] });
+      setConfirmedId(r.status === 'paid' ? id : null);
+      if (r.status === 'paid') await Promise.all([
+        qc.invalidateQueries({ queryKey: ['gym'] }),
+        qc.invalidateQueries({ queryKey: ['my-profile', gym.id] }),
+      ]);
       await qc.invalidateQueries({ queryKey: ['saas-payments', gym.id] });
     },
   });
@@ -64,13 +79,31 @@ export function SubscriptionSection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [returned, owner]);
 
+  const receipt = history.data?.find(p => p.id === returned && p.status === 'paid');
   const monthly = prices.data?.find((p) => p.months === 1);
   const periodEnd = subscription?.status === 'trial' ? subscription.trial_ends_at : subscription?.paid_until;
   const stillRunning = !!periodEnd && Date.parse(periodEnd) > Date.now();
 
   return (
-    <section className="card stack">
+    <section id="subscription" className="card stack">
       <h2>Subscription</h2>
+      {owner && returned && confirmedId === returned && result?.status === 'paid' && (
+        <Sheet title="Payment received" onClose={dismissReceipt}>
+          <div className="stack lg gym-receipt">
+            <CircleCheck size={52} strokeWidth={1.7} aria-hidden />
+            <div role="status">
+              <h2>{receipt ? formatINR(receipt.amount_paise) + ' paid' : 'Payment successful'}</h2>
+              <p className="muted">{gym.name}</p>
+            </div>
+            <div className="profile-plan">
+              <strong>XS Gym{receipt && (receipt.months === 1 ? ' · Monthly' : ' · Yearly')}</strong>
+              {result.paid_until && <p>Paid until {day(result.paid_until)}</p>}
+              {receipt?.mode === 'test' && <small>Test payment</small>}
+            </div>
+            <button type="button" className="btn primary" onClick={dismissReceipt}>Done</button>
+          </div>
+        </Sheet>
+      )}
       {subscription ? (
         <dl className="kv">
           <dt>Plan</dt><dd>XS Gym{subscription.status === 'trial' ? ' (free trial)' : ''}</dd>

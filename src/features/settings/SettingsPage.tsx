@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useGym } from '../../app/gym';
 import { AppearanceControl } from '../../components/Appearance';
 import { SubscriptionSection } from './Subscription';
+import { ProfileButton } from './Profile';
 import { waLink } from '../../components/WhatsApp';
 import { Field, Loading, Notice, Segmented, Sheet, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
@@ -18,6 +19,7 @@ export function SettingsPage() {
   return (
     <div className="stack lg" style={{ maxWidth: 820 }}>
       <div className="page-head"><h1>Settings</h1></div>
+      <ProfileButton placement="settings" />
       <section className="card appearance-row">
         <h2>Appearance</h2>
         <AppearanceControl />

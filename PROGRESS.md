@@ -62,6 +62,12 @@
 
 ## 6. Session log
 
+### 16 Dec 2026 — Profile and subscription receipt
+
+My profile is available from the phone header, desktop sidebar and Settings. It uses the active staff identity for the selected gym. Migration 20261216090000 adds private JPEG thumbnails and self-service profile commands. The current term comes from the paid period covering today, independent of future prepaid renewals. The payment return opens a receipt only after server confirmation. Closing clears the billing query parameter. The earlier live demo purchase credited one month and the webhook returned 200. No refund was issued.
+
+Local checks covered the database suite in PGlite, billing contract, unit tests, typecheck and mocked phone/desktop profile and receipt flows. Run tests/ui/profile.mjs with the Playwright module path and preview base URL.
+
 ### 2026-11-17 — Edit / backdate membership dates
 
 - Owner request: a renewal due 2 Nov was paid 12 Nov and sold from 12 Nov,

@@ -14,6 +14,7 @@ import { ROLE_LABEL } from '../lib/types';
 import '../features/ai/entry.css';
 import { FloatingXsAi } from '../features/ai/FloatingXsAi';
 import { useGym } from './gym';
+import { ProfileButton } from '../features/settings/Profile';
 
 const XsAiPanel = lazy(() => import('../features/ai/XsAi').then((m) => ({ default: m.XsAiPanel })));
 
@@ -116,6 +117,7 @@ export function Shell() {
           </NavLink>
         ))}
         <div className="grow" />
+        <ProfileButton placement="side" />
         <button className="signout xsai-side" onClick={openAi} title="XS AI" onPointerEnter={() => void import('../features/ai/XsAi')}>
           <span className="xsai-mark" aria-hidden><Sparkles size={13} strokeWidth={2.4} /></span> <span className="nav-label">XS AI</span>
         </button>
@@ -130,6 +132,7 @@ export function Shell() {
           <img className="brand-mark only-light" src={mark} alt="" width={26} height={26} />
           <img className="brand-mark only-dark" src={markOnDark} alt="" width={26} height={26} />
           <span className="gym">{gym.name}</span>
+          <ProfileButton placement="phone" />
         </header>
         <main className="main">
           {!canWrite && (
