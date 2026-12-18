@@ -22,6 +22,16 @@ import { MembersPage } from './features/members/MembersPage';
 import { LandingPage } from './features/landing/LandingPage';
 import { errorMessage } from './lib/errors';
 import { pageModules } from './lib/sections';
+import { isStandalone, listenForInstall } from './lib/install';
+
+// The install event fires early; catch it before React renders.
+listenForInstall();
+// The service worker makes the app installable in one tap (Chrome/Android).
+// If the host cannot serve it yet, registration just fails and the install
+// button falls back to showing the browser-menu steps.
+if (import.meta.env.PROD && 'serviceWorker' in navigator && window.top === window.self) {
+  window.addEventListener('load', () => { navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => {}); });
+}
 
 // Less frequent screens load on demand to keep the first load small.
 const ExpensesPage = lazy(() => pageModules.expenses().then((m) => ({ default: m.ExpensesPage })));
@@ -72,7 +82,8 @@ function Root() {
   const { session, loading, recovering } = useAuth();
   if (loading) return <Splash />;
   if (recovering) return <SetNewPassword />;
-  if (!session) return <LandingPage />;
+  // Opened from the home screen: go straight to sign-in, not the website.
+  if (!session) return isStandalone() ? <Navigate to="/login" replace /> : <LandingPage />;
   return <Home />;
 }
 

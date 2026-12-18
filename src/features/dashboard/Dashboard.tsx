@@ -10,6 +10,7 @@ import { rpc, supabase } from '../../lib/supabase';
 import type { MemberOverview } from '../../lib/types';
 import './dashboard.css';
 import { GettingStarted } from './GettingStarted';
+import { InstallBanner } from '../install/InstallApp';
 
 type Summary = {
   today: string; timezone: string; active_members: number; in_grace: number; expiring_today: number;
@@ -66,6 +67,7 @@ export function Dashboard() {
       </header>
 
       <GettingStarted />
+      <InstallBanner />
 
       <nav className="quick" aria-label="Quick actions">
         {can('members.write') && <Link className="q primary" to={`${base}/members/new`}><span className="q-ico"><Plus size={22} /></span><span>Add member</span></Link>}

@@ -22,6 +22,12 @@ export default {
     const { pathname } = new URL(req.url);
     if (pathname === '/healthz') return new Response('ok');
     if (pathname === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n', { headers: { 'content-type': TYPES.txt } });
+    // Service worker: always fresh, never cached by the browser or Cloudflare.
+    if (pathname === '/sw.js') {
+      const r = await fromOrigin('/sw.js?v=' + Math.floor(Date.now() / 30000), 30);
+      if (!r) return new Response('Not found', { status: 404 });
+      return new Response(r.body, { headers: { ...SEC, 'content-type': TYPES.js, 'cache-control': 'no-cache' } });
+    }
     const ext = (pathname.match(/\.([a-z0-9]+)$/i) || [])[1]?.toLowerCase();
     if (ext && TYPES[ext]) {
       if (!/^\/(assets|brand)\/[\w.@-]+$|^\/(theme\.js|manifest\.webmanifest)$/.test(pathname)) return new Response('Not found', { status: 404 });

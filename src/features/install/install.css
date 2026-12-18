@@ -1,0 +1,34 @@
+/* "Add to Home Screen" banner and steps */
+.install-banner {
+  position: relative; display: grid; grid-template-columns: auto 1fr; gap: 12px 14px; align-items: center;
+  background: var(--paper); border-radius: var(--r-lg); padding: 16px 44px 16px 16px;
+}
+.ib-icon img { display: block; border-radius: 11px; }
+.ib-text { display: flex; flex-direction: column; gap: 2px; }
+.ib-text span { color: var(--graphite); font-size: var(--t-sm); }
+.ib-actions { grid-column: 1 / -1; display: flex; gap: 8px; flex-wrap: wrap; }
+.ib-actions .btn.primary { flex: 1 1 auto; }
+.ib-close {
+  position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; display: grid; place-items: center;
+  border: 0; background: transparent; color: var(--graphite); border-radius: 50%; cursor: pointer;
+}
+@media (min-width: 720px) {
+  .install-banner { grid-template-columns: auto 1fr auto; padding-right: 16px; }
+  .ib-actions { grid-column: auto; }
+  .ib-actions .btn.primary { flex: 0 0 auto; }
+  .ib-close { display: none; }
+}
+@media (max-width: 719px) { .ib-later { display: none; } .ib-actions { margin-right: -28px; } .ib-actions .btn.primary { width: 100%; } }
+
+.install-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.install-step {
+  display: grid; grid-template-columns: 28px 1fr 40px; gap: 12px; align-items: center;
+  padding: 12px; border-radius: var(--r-md, 12px); background: color-mix(in srgb, var(--hair) 45%, transparent);
+}
+.is-n {
+  width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--ink); color: var(--paper); font-weight: 600; font-size: var(--t-sm);
+}
+.is-icon { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 10px; background: var(--paper); }
+.is-icon img { border-radius: 6px; }
+.install-steps + .muted.small, .muted.small { font-size: var(--t-sm); }

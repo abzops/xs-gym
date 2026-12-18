@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useGym } from '../../app/gym';
 import { AppearanceControl } from '../../components/Appearance';
 import { SubscriptionSection } from './Subscription';
+import { InstallSection } from '../install/InstallApp';
 import { ProfileButton } from './Profile';
 import { waLink } from '../../components/WhatsApp';
 import { Field, Loading, Notice, Segmented, Sheet, useToast } from '../../components/ui';
@@ -24,6 +25,7 @@ export function SettingsPage() {
         <h2>Appearance</h2>
         <AppearanceControl />
       </section>
+      <InstallSection />
       {can('gym.settings') && <GymSettings />}
       <StaffSection />
       <SubscriptionSection />

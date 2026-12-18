@@ -57,6 +57,8 @@ jobs:
           curl -fsS http://127.0.0.1:4173/xs-gym/ >/dev/null
           node tests/ui/xs-ai.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/"
           node tests/ui/floating-ai.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/"
+          mkdir -p /tmp/install-shots
+          node tests/ui/install.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/install-shots
       - uses: actions/upload-artifact@v4
         if: always()
         with:

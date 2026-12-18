@@ -5,6 +5,17 @@ Versions follow semantic versioning from the first app release.
 
 ## [Unreleased]
 
+### Added — "Add to Home Screen" (18 Dec 2026)
+
+- Home shows a card for staff on a phone: **Add to Home Screen**. On Android Chrome/Edge/Samsung it opens
+  the browser's own install dialog in one tap; on iPhone/iPad it shows the three Share-menu steps; inside
+  WhatsApp/Instagram it explains how to open the page in Chrome or Safari first. "Not now" hides it for
+  14 days; Settings → Home screen app keeps the button until the app is installed.
+- A service worker (`/sw.js`) makes the one-tap install possible. It caches nothing (releases still
+  reach everyone at once) and shows a short "You're offline" page instead of the browser's error.
+- Home-screen launches skip the website and open sign-in; maskable icon for Android; iOS web-app tags.
+- Cloudflare worker serves `/sw.js` uncached (upload `worker/index.js` to the `xs-gym` worker).
+
 ### Fixed — Razorpay test mode can no longer give a real gym paid time (19 Nov 2026)
 
 - `gym_subscriptions.billing_test` (Xelorsoft-only; demo gym = true). With test keys,
