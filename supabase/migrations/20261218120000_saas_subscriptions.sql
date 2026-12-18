@@ -9,17 +9,18 @@
 -- * Xelorsoft's SaaS money (saas_*) is never mixed with a gym's member money
 --   (payments, charges, allocations). No existing gym table row is changed except
 --   gym_subscriptions, which gains columns; its old columns stay in sync.
--- * Every gym that exists when this runs is grandfathered: pilots get the
---   hidden "pilot" plan (everything, no limits) as complimentary access with
---   no end date until a Xelorsoft owner sets one. Nobody is locked out.
--- * Prices for Starter / Growth / Pro are DRAFT and PROVISIONAL. They are shown
---   as provisional and can only be bought in Razorpay test mode until a
---   Xelorsoft owner activates a version (admin_activate_plan_version).
+-- * Every gym that exists when this runs keeps what it has today: a gym that
+--   paid keeps its paid period on the hidden "launch" plan (₹499 terms, every
+--   feature); a gym on a free trial keeps its trial end date with Pro features
+--   and then chooses a plan; a gym made active by hand stays complimentary until
+--   its paid_until. Nobody is locked out early and nobody gets free access forever.
+-- * Starter / Growth / Pro prices were approved by Abhinand on 18 Dec 2026
+--   (per branch, monthly / yearly): ₹499 / ₹4,990, ₹999 / ₹9,990, ₹1,999 / ₹19,990.
 -- * A paid period is only granted by the server after Razorpay confirms the
 --   payment (apply_saas_payment, service role only).
 -- * Expiry never deletes data; it makes the gym read-only (configurable).
 --
--- Reverse with supabase/rollback/20261119170000_saas_subscriptions.down.sql.
+-- Reverse with supabase/rollback/20261218120000_saas_subscriptions.down.sql.
 
 -- ===========================================================================
 -- 1. Catalogue: features, plans, versioned prices, add-ons, settings
@@ -89,18 +90,19 @@ create table public.saas_plan_versions (
 );
 create unique index saas_plan_versions_one_active on public.saas_plan_versions (plan_id) where status = 'active';
 
--- PROVISIONAL suggestions only (docs/BILLING.md §Pricing). Draft = not for sale live.
+-- Approved prices (Abhinand, 18 Dec 2026). New versions start as drafts and need admin_activate_plan_version.
 insert into public.saas_plan_versions
   (plan_id, version, monthly_price_paise, annual_price_paise, trial_days, features, member_limit, staff_limit, branch_limit, addons_allowed, status, provisional, notes)
 values
   ('starter', 1,  49900,  499000, 30, '{"analytics":false,"enquiries":false,"xs_ai":false,"priority_support":false}', 200,  2,  1, '{}',
-   'draft', true, 'Provisional suggestion pending founder approval'),
+   'active', false, 'Approved by Abhinand on 18 Dec 2026'),
   ('growth',  1,  99900,  999000, 30, '{"analytics":true,"enquiries":true,"xs_ai":true,"priority_support":false}',   1000, 6,  1, '{}',
-   'draft', true, 'Provisional suggestion pending founder approval'),
+   'active', false, 'Approved by Abhinand on 18 Dec 2026'),
   ('pro',     1, 199900, 1999000, 30, '{"analytics":true,"enquiries":true,"xs_ai":true,"priority_support":true}',    null, 20, 1, '{extra_branch}',
-   'draft', true, 'Provisional suggestion pending founder approval. Multi-branch is not built yet.'),
+   'active', false, 'Approved by Abhinand on 18 Dec 2026. Multi-branch is not built yet.'),
   ('pilot',   1, null, null, 0, '{"analytics":true,"enquiries":true,"xs_ai":true,"priority_support":true}', null, null, 1, '{}',
    'active', false, 'Complimentary pilot access; never sold');
+update public.saas_plan_versions set effective_from = now() where plan_id in ('starter', 'growth', 'pro') and status = 'active';
 
 -- The single price already live (saas_prices) becomes the hidden "launch" plan so
 -- anyone who paid it keeps exactly those terms: every feature, no limits.
@@ -140,7 +142,7 @@ create table public.saas_billing_settings (
   legal_name                 text not null default 'Xelorsoft',
   supplier_address           text,
   supplier_state_code        text not null default '32' check (supplier_state_code ~ '^[0-9]{2}$'),
-  support_email              text not null default 'billing@xelorsoft.com',
+  support_email              text not null default 'support@xelorsoft.com',
   invoice_prefix             text not null default 'XS' check (invoice_prefix ~ '^[A-Z0-9-]{1,10}$'),
   payment_terms              text not null default
     'Plans are prepaid for one month or one year. Nothing renews or is charged automatically: you pay for the next period when you choose. There are no setup fees or hidden charges. If a period ends unpaid, you keep full access for a short grace period; after that your data stays safe and readable, and changes resume as soon as you pay. Payments are not refundable once a period has started, except where the law requires.',
@@ -435,13 +437,30 @@ from (select distinct on (gym_id) gym_id, months, period_start from public.saas_
        where status = 'paid' order by gym_id, paid_at desc) lp
 where lp.gym_id = s.gym_id and s.paid_until is not null;
 
+-- Gyms on a free trial keep their trial end date with the trial plan's features
+-- (Pro); when it ends they choose a plan. The trial is not offered again.
+update public.gym_subscriptions s set
+  state = 'TRIALING',
+  plan_version_id = (select id from public.saas_plan_versions where plan_id = 'pro' and status = 'active'),
+  trial_eligible = false
+where s.state is null and s.status = 'trial' and s.trial_ends_at > now();
+
+-- Anything else made active by hand (no payment): complimentary until its paid
+-- date (or until Xelorsoft sets one), with every feature. Not sold.
 update public.gym_subscriptions s set
   state = 'ACTIVE',
   plan_version_id = (select id from public.saas_plan_versions where plan_id = 'pilot' and version = 1),
   is_pilot = true,
   trial_eligible = false,
-  complimentary_until = 'infinity',
-  complimentary_reason = 'Pilot gym before subscriptions existed: complimentary until Xelorsoft sets an end date with notice'
+  complimentary_until = coalesce(s.paid_until, 'infinity'),
+  complimentary_reason = 'Active before subscriptions existed, without a payment'
+where s.state is null and s.status = 'active';
+
+-- Trial already over, suspended, or no end date: ended; they choose a plan to continue.
+update public.gym_subscriptions s set
+  state = 'EXPIRED',
+  plan_version_id = (select id from public.saas_plan_versions where plan_id = 'pro' and status = 'active'),
+  trial_eligible = false
 where s.state is null;
 
 insert into public.saas_trial_registry (identity, kind, gym_id)
@@ -449,7 +468,7 @@ select i.identity, i.kind, g.id from public.gyms g cross join lateral private.tr
 on conflict do nothing;
 
 insert into public.saas_subscription_events (gym_id, event, from_state, to_state, source, details)
-select gym_id, case when is_pilot then 'pilot.grandfathered' else 'launch.grandfathered' end, null, state, 'migration',
+select gym_id, case when is_pilot then 'pilot.grandfathered' when state = 'TRIALING' then 'trial.kept' when state = 'EXPIRED' then 'expired.kept' else 'launch.grandfathered' end, null, state, 'migration',
        jsonb_build_object('legacy_status', status, 'legacy_paid_until', paid_until, 'trial_ends_at', trial_ends_at)
 from public.gym_subscriptions;
 
@@ -959,8 +978,9 @@ begin
     raise exception 'XS409: paid amount % does not match %', p_amount_paise, p.amount_paise using errcode = 'P0001';
   end if;
 
-  v_grant := coalesce(p.mode, 'test') = 'live' or cfg.test_payments_grant_access;
   select * into s from public.gym_subscriptions where gym_id = p.gym_id for update;
+  -- Test-mode payments grant access only in test databases or for Xelorsoft's test gyms.
+  v_grant := coalesce(p.mode, 'test') = 'live' or cfg.test_payments_grant_access or coalesce(s.billing_test, false);
   eff := private.saas_effective_state(s);
   v_ver := coalesce(p.plan_version_id, (select id from public.saas_plan_versions where plan_id = 'launch' and version = 1));
   v_cycle := coalesce(p.billing_cycle, case when p.months >= 12 then 'annual' else 'monthly' end);

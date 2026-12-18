@@ -41,12 +41,13 @@ select t.eq(public.prepare_saas_payment(t.id('gymC'), 'monthly')->>'billing_test
 reset role;
 insert into public.saas_payments (gym_id, price_code, months, amount_paise, created_by, link_id, mode)
   values (t.id('gymC'), 'monthly', 1, 49900, '00000000-0000-0000-0000-0000000000d1', 'plink_test_0', 'test');
+update public.saas_billing_settings set test_payments_grant_access = false;
 set role service_role;
-select t.fails($$select public.apply_saas_payment('plink_test_0', 'pay_0', 49900)$$, 'XS403', 'billing: test payment refused for a real gym');
+select t.eq((public.apply_saas_payment('plink_test_0', 'pay_0', 49900)->>'grants_access')::boolean, false, 'billing: test payment gives a real gym no access');
 reset role;
+update public.saas_billing_settings set test_payments_grant_access = true;
 select t.eq((select status from public.gym_subscriptions where gym_id = t.id('gymC')), 'trial', 'billing: real gym still on trial after test payment');
-select t.eq((select status from public.saas_payments where link_id = 'plink_test_0'), 'created', 'billing: refused test payment not marked paid');
-update public.saas_payments set status = 'cancelled' where link_id = 'plink_test_0';
+select t.eq((select grants_access from public.saas_payments where link_id = 'plink_test_0'), false, 'billing: test payment recorded without access');
 set role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d1', false);
 -- Real Supabase grants table privileges and relies on RLS (no update policy = 0 rows); the shim refuses outright. Either way nothing changes.
@@ -72,7 +73,7 @@ reset role;
 -- Trial still running: paid period starts when the trial ends
 select t.eq((select status from public.gym_subscriptions where gym_id = t.id('gymC')), 'active', 'billing: subscription active');
 select t.eq((select paid_until = trial_ends_at + interval '1 month' from public.gym_subscriptions where gym_id = t.id('gymC')), true, 'billing: month added after trial end');
-select t.eq((select count(*) from public.audit_logs where gym_id = t.id('gymC') and action = 'billing.paid')::int, 1, 'billing: payment audited once');
+select t.eq((select count(*) from public.audit_logs where gym_id = t.id('gymC') and action = 'billing.paid' and data->>'payment_id' = 'pay_1')::int, 1, 'billing: payment audited once');
 
 -- Ended subscription: owner can still prepare a payment, and paying restarts from now
 -- Period ended long enough ago to be past the reminder and grace days

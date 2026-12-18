@@ -3,7 +3,7 @@
 // invoices. The owner (billing.manage) acts; other staff see a summary.
 // Nothing here grants access: the server confirms every payment with Razorpay.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, CreditCard, Download, FileText, RefreshCw, ShieldCheck } from 'lucide-react';
+import { CalendarClock, CircleCheck, CreditCard, Download, FileText, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useGym } from '../../app/gym';
@@ -19,6 +19,7 @@ import { errorMessage } from '../../lib/errors';
 import { formatINR } from '../../lib/money';
 import { supabase } from '../../lib/supabase';
 import './billing.css';
+import '../settings/profile.css';
 import { CycleSwitch, PlanCards, taxLine } from './PlanCards';
 import { statusLine } from './status';
 
@@ -45,7 +46,7 @@ export function BillingPage() {
   const invoices = useQuery({ queryKey: ['saas-invoices', gym.id], queryFn: () => loadInvoices(gym.id), enabled: owner });
   const refresh = async () => {
     await Promise.all([qc.invalidateQueries({ queryKey: ['gym'] }), qc.invalidateQueries({ queryKey: ['saas-payments', gym.id] }),
-      qc.invalidateQueries({ queryKey: ['saas-invoices', gym.id] })]);
+      qc.invalidateQueries({ queryKey: ['saas-invoices', gym.id] }), qc.invalidateQueries({ queryKey: ['my-profile', gym.id] })]);
   };
 
   // Back from Razorpay: confirm on the server, then refresh.
@@ -54,6 +55,11 @@ export function BillingPage() {
     mutationFn: (id: string) => checkSubscriptionPayment(gym.id, id),
     onSuccess: async (r) => { setResult(r); await refresh(); },
   });
+  // Confirmed payment: a receipt sheet until the owner taps Done.
+  const [receiptFor, setReceiptFor] = useState<string | null>(null);
+  useEffect(() => { if (result?.status === 'paid' && result.grants_access !== false && returned) setReceiptFor(returned); }, [result, returned]);
+  const dismissReceipt = () => { setReceiptFor(null); setParams(new URLSearchParams(), { replace: true }); };
+  const receipt = payments.data?.find((p) => p.id === receiptFor && p.status === 'paid');
   const checked = useRef<string | null>(null);
   useEffect(() => {
     if (!returned || !owner || checked.current === returned) return;
@@ -100,6 +106,24 @@ export function BillingPage() {
         {ent.provisional && ent.effective_state !== 'TRIALING' && <span className="provisional-pill">Provisional plan terms</span>}
       </section>
 
+      {owner && receiptFor && receiptFor === returned && result?.status === 'paid' && (
+        <Sheet title="Payment received" onClose={dismissReceipt}>
+          <div className="stack lg gym-receipt">
+            <CircleCheck size={52} strokeWidth={1.7} aria-hidden />
+            <div role="status">
+              <h2>{receipt ? formatINR(receipt.amount_paise) + ' paid' : 'Payment successful'}</h2>
+              <p className="muted">{gym.name}</p>
+            </div>
+            <div className="profile-plan">
+              <strong>XS Gym{ent?.plan_name ? ' ' + ent.plan_name : ''}{receipt ? (receipt.months >= 12 ? ' · Yearly' : ' · Monthly') : ''}</strong>
+              {result.paid_until && <p>Paid until {day(result.paid_until)}</p>}
+              {result.invoice && <p>{result.invoice}</p>}
+              {receipt?.mode === 'test' && <small>Test payment</small>}
+            </div>
+            <button type="button" className="btn primary" onClick={dismissReceipt}>Done</button>
+          </div>
+        </Sheet>
+      )}
       {returned && owner && (
         check.isPending ? <Notice>Checking your payment with Razorpay…</Notice>
         : check.isError ? <Notice tone="bad">{errorMessage(check.error)}</Notice>

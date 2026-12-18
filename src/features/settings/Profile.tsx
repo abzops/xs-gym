@@ -68,7 +68,7 @@ export function ProfileButton({ placement }: { placement: 'side' | 'phone' | 'se
 }
 
 function ProfileEditor({ profile, cacheKey, close }: { profile: Profile; cacheKey: readonly unknown[]; close: () => void }) {
-  const { gym, role, subscription: sub, canWrite, can } = useGym();
+  const { gym, role, subscription: sub, entitlements: ent, canWrite, can } = useGym();
   const [name, setName] = useState(profile.name ?? '');
   const [photo, setPhoto] = useState(profile.photo);
   const [reading, setReading] = useState(false);
@@ -89,7 +89,8 @@ function ProfileEditor({ profile, cacheKey, close }: { profile: Profile; cacheKe
   });
   const trial = sub?.status === 'trial';
   const end = trial ? sub.trial_ends_at : sub?.paid_until;
-  const plan = trial ? 'Free trial' : profile.months === 12 ? 'Yearly' : profile.months === 1 ? 'Monthly' : '';
+  const cycle = profile.months === 12 ? 'Yearly' : profile.months === 1 ? 'Monthly' : '';
+  const plan = trial ? 'Free trial' : [ent?.plan_name, cycle].filter(Boolean).join(' · ');
   const state = !sub ? 'No plan' : sub.status === 'suspended' ? 'Suspended' : !canWrite ? 'Inactive' : trial ? 'Trial' : 'Active';
   const busy = reading || save.isPending;
   const valid = canWrite && !busy && name.trim().length >= 2 && (photo !== profile.photo || name.trim() !== profile.name);
@@ -125,7 +126,7 @@ function ProfileEditor({ profile, cacheKey, close }: { profile: Profile; cacheKe
       <div><span><CreditCard size={17} /> Current plan</span><span className={'tag ' + (canWrite ? 'ok' : 'warn')}>{state}</span></div>
       <strong>XS Gym{plan && ' · ' + plan}</strong>
       {end && <p className="small">{trial ? 'Trial ends' : 'Paid until'} {formatDate(end)}</p>}
-      {can('billing.manage') && <Link to={'/g/' + gym.slug + '/settings#subscription'} onClick={close}>Manage subscription <ChevronRight size={15} /></Link>}
+      {can('billing.manage') && <Link to={'/g/' + gym.slug + '/billing'} onClick={close}>Manage subscription <ChevronRight size={15} /></Link>}
     </section>
     {save.error && <Notice tone="bad">{errorMessage(save.error)}</Notice>}
     {canWrite && <button className="btn primary" disabled={!valid}>{save.isPending ? 'Saving…' : 'Save changes'}</button>}

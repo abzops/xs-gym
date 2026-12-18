@@ -23,7 +23,7 @@ as_user "$PGBIN/pg_ctl" -D "$DATA/db" -o "-k $DATA -p $PORT -c listen_addresses=
 PSQL=(psql -h "$DATA" -p "$PORT" -U postgres -X -q -v ON_ERROR_STOP=1)
 q() { "${PSQL[@]}" -At -c "$1"; }
 
-NEW=20261119170000_saas_subscriptions.sql
+NEW=20261218120000_saas_subscriptions.sql
 "${PSQL[@]}" -f "$ROOT/tests/db/supabase_shim.sql"
 for f in "$ROOT"/supabase/migrations/*.sql; do
   [ "$(basename "$f")" = "$NEW" ] && continue
@@ -96,28 +96,33 @@ ok() { echo "ok   $1"; }
 [ "$(q "$SNAP")" = "$before_snap" ] && ok "upgrade: gym, member, money and staff rows unchanged" || fail "upgrade changed existing rows"
 after_access=$(q "$ACCESS")
 echo "after upgrade: access $after_access"
-[ "$after_access" = "gym101=true,gym102=true,gym103=true,gym104=true" ] && ok "upgrade: every existing gym can write (nobody locked out)" || fail "access after upgrade: $after_access"
+[ "$after_access" = "$before_access" ] && ok "upgrade: every gym keeps exactly the access it had" || fail "access after upgrade: $after_access (before $before_access)"
 [ "$(q "select string_agg(k || '=' || s.state || '/' || v.plan_id || '/' || s.is_pilot, ',' order by k) from public.zz_ids z join public.gym_subscriptions s on s.gym_id = z.v join public.saas_plan_versions v on v.id = s.plan_version_id")" \
-  = "gym101=ACTIVE/pilot/true,gym102=ACTIVE/pilot/true,gym103=ACTIVE/launch/false,gym104=ACTIVE/pilot/true" ] \
-  && ok "upgrade: pilots grandfathered, paid gym on its launch terms" || fail "grandfathering"
+  = "gym101=ACTIVE/pilot/true,gym102=TRIALING/pro/false,gym103=ACTIVE/launch/false,gym104=EXPIRED/pro/false" ] \
+  && ok "upgrade: hand-made active gym complimentary, trial kept, paid gym on launch terms, ended trial stays ended" || fail "grandfathering"
 [ "$(q "select current_period_end = '$before_paid'::timestamptz from public.gym_subscriptions where gym_id = (select v from public.zz_ids where k = 'gym103')")" = "t" ] \
   && ok "upgrade: paid period kept exactly" || fail "paid period changed"
-[ "$(q "select count(*) from public.gym_subscriptions where complimentary_until = 'infinity' and paid_until is null and status = 'active'")" = "3" ] \
-  && ok "upgrade: pilot legacy columns readable by older app builds" || fail "legacy columns"
+[ "$(q "select complimentary_until = paid_until from public.gym_subscriptions where gym_id = (select v from public.zz_ids where k = 'gym101')")" = "t" ] \
+  && ok "upgrade: hand-made active gym complimentary only until its paid date" || fail "complimentary end"
+[ "$(q "select count(*) from public.gym_subscriptions where complimentary_until = 'infinity'")" = "0" ] \
+  && ok "upgrade: nobody gets free access forever" || fail "open-ended complimentary access"
+[ "$(q "select string_agg(k || '=' || s.status, ',' order by k) from public.zz_ids z join public.gym_subscriptions s on s.gym_id = z.v")" = "gym101=active,gym102=trial,gym103=active,gym104=suspended" ] \
+  && ok "upgrade: legacy status column readable by older app builds (ended trial shows as locked)" || fail "legacy columns: $(q "select string_agg(k || '=' || s.status, ',' order by k) from public.zz_ids z join public.gym_subscriptions s on s.gym_id = z.v")"
 [ "$(q "select count(*) from public.saas_subscription_events where source = 'migration'")" = "4" ] && ok "upgrade: grandfathering logged per gym" || fail "events"
 # pilot gym keeps working: record a member payment as its owner
 "${PSQL[@]}" -c "set role authenticated; select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-000000000102', false);
   select public.record_payment((select v from public.zz_ids where k = 'gym102'), (select id from public.members where full_name = 'Member 102-1'), 5000, 'cash', gen_random_uuid());" >/dev/null \
-  && ok "upgrade: pilot gym records member payments" || fail "pilot gym cannot record a payment"
+  && ok "upgrade: trial gym records member payments" || fail "trial gym cannot record a payment"
 # the trial that would have locked on its end date is now complimentary
-[ "$(q "select private.can_write((select v from public.zz_ids where k = 'gym102'))")" = "t" ] && ok "upgrade: pilot trial end no longer locks the gym" || fail "pilot trial"
+[ "$(q "select private.can_write((select v from public.zz_ids where k = 'gym102'))")" = "t" ] && ok "upgrade: trial gym keeps writing until its trial ends" || fail "trial gym"
+[ "$(q "select v.features->>'xs_ai' from public.gym_subscriptions s join public.saas_plan_versions v on v.id = s.plan_version_id where s.gym_id = (select v from public.zz_ids where k = 'gym102')")" = "true" ] && ok "upgrade: trial gym has Pro features" || fail "trial features"
 before_snap=$(q "$SNAP")
 
 # --- rollback ----------------------------------------------------------------
 "${PSQL[@]}" -1 -f "$ROOT/supabase/rollback/${NEW%.sql}.down.sql"
 [ "$(q "$SNAP")" = "$before_snap" ] && ok "rollback: gym, member, money and staff rows unchanged" || fail "rollback changed rows"
 [ "$(q "select to_regclass('public.saas_plans') is null and to_regclass('public.saas_prices') is not null")" = "t" ] && ok "rollback: back to the payment-link model" || fail "rollback tables"
-[ "$(q "$ACCESS")" = "gym101=true,gym102=true,gym103=true,gym104=true" ] && ok "rollback: nobody locked out" || fail "access after rollback: $(q "$ACCESS")"
+[ "$(q "$ACCESS")" = "$before_access" ] && ok "rollback: every gym keeps the access it had before the upgrade" || fail "access after rollback: $(q "$ACCESS")"
 [ "$(q "select paid_until = '$before_paid'::timestamptz from public.gym_subscriptions where gym_id = (select v from public.zz_ids where k = 'gym103')")" = "t" ] \
   && ok "rollback: paid gym keeps its paid_until" || fail "paid_until after rollback"
 [ "$(q "select prokind from pg_proc where proname = 'gym_analytics' and pronamespace = 'public'::regnamespace")" = "f" ] && ok "rollback: analytics function restored" || fail "analytics"
@@ -125,5 +130,5 @@ before_snap=$(q "$SNAP")
 # --- upgrade again -------------------------------------------------------------
 "${PSQL[@]}" -1 -f "$ROOT/supabase/migrations/$NEW"
 [ "$(q "$SNAP")" = "$before_snap" ] && ok "re-upgrade: rows unchanged" || fail "re-upgrade changed rows"
-[ "$(q "$ACCESS")" = "gym101=true,gym102=true,gym103=true,gym104=true" ] && ok "re-upgrade: nobody locked out" || fail "re-upgrade access"
+[ "$(q "$ACCESS")" = "$before_access" ] && ok "re-upgrade: same access as before" || fail "re-upgrade access: $(q "$ACCESS")"
 echo 'MIGRATION SAFETY PASSED'

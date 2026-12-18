@@ -1,4 +1,4 @@
--- SaaS subscriptions (migration 20261119170000_saas_subscriptions).
+-- SaaS subscriptions (migration 20261218120000_saas_subscriptions).
 -- Runs after test_core.sql and test_billing.sql (reuses their t.* helpers).
 -- Synthetic customers only.
 \set ON_ERROR_STOP on
@@ -42,7 +42,9 @@ create table t.money (k text primary key, v text);
 set role anon;
 select t.eq(jsonb_array_length(public.public_pricing()->'plans'), 3, 'pricing: three public plans');
 select t.eq((select string_agg(x->>'id', ',' order by (x->>'rank')::int) from jsonb_array_elements(public.public_pricing()->'plans') x), 'starter,growth,pro', 'pricing: starter, growth, pro');
-select t.eq((select bool_and((x->>'provisional')::boolean) from jsonb_array_elements(public.public_pricing()->'plans') x), true, 'pricing: drafts shown as provisional');
+select t.eq((select bool_or((x->>'provisional')::boolean) from jsonb_array_elements(public.public_pricing()->'plans') x), false, 'pricing: approved plans are not provisional');
+select t.eq((select string_agg((x->>'monthly_paise') || '/' || (x->>'annual_paise'), ',' order by (x->>'rank')::int) from jsonb_array_elements(public.public_pricing()->'plans') x),
+  '49900/499000,99900/999000,199900/1999000', 'pricing: approved prices ₹499/₹999/₹1,999 a month, ₹4,990/₹9,990/₹19,990 a year');
 select t.eq((public.public_pricing()#>>'{terms,trial_days}')::int, 30, 'pricing: 30-day trial');
 select t.fails($$select * from public.saas_billing_settings$$, 'permission denied', 'anon cannot read billing settings');
 select t.fails($$select * from public.saas_plan_versions$$, 'permission denied', 'anon cannot read plan versions');
@@ -110,7 +112,7 @@ select t.fails($$select public.admin_activate_plan_version(t.id('starterT'), '')
 select public.admin_activate_plan_version(t.id('starterT'), 'test approval');
 select public.admin_activate_plan_version(t.id('growthT'), 'test approval');
 select t.eq((select (x->>'provisional')::boolean from jsonb_array_elements(public.admin_list_plan_versions()) x where x->>'id' = t.id('starterT')::text), false, 'activated version is not provisional');
-select t.eq((select x->>'status' from jsonb_array_elements(public.admin_list_plan_versions()) x where x->>'plan_id' = 'starter' and x->>'version' = '1'), 'draft', 'old draft untouched');
+select t.eq((select x->>'status' from jsonb_array_elements(public.admin_list_plan_versions()) x where x->>'plan_id' = 'starter' and x->>'version' = '1'), 'retired', 'old version retired on activation');
 select t.fails($$select count(*) from public.saas_admin_audit$$, 'permission denied', 'admin audit not readable directly');
 reset role;
 select t.eq((select count(*) from public.saas_admin_audit where action = 'plan_version.activate')::int, 2, 'activations audited');
@@ -165,9 +167,14 @@ select t.eq(public.prepare_saas_checkout(t.id('gymE'), 'growth', 'monthly')->>'k
 select t.eq((public.prepare_saas_checkout(t.id('gymE'), 'growth', 'monthly')->>'period_start')::timestamptz = (t.sub(t.id('gymE'))).trial_ends_at,
   true, 'checkout in trial: paid period starts when the trial ends');
 select t.eq((public.prepare_saas_checkout(t.id('gymE'), 'growth', 'annual')->>'amount_paise')::int, 1000000, 'checkout: annual price from version');
-select t.eq((public.prepare_saas_checkout(t.id('gymE'), 'pro', 'monthly')->>'provisional')::boolean, true, 'checkout: draft Pro is provisional');
+select t.eq((public.prepare_saas_checkout(t.id('gymE'), 'pro', 'monthly')->>'provisional')::boolean, false, 'checkout: approved Pro is not provisional');
 select t.fails($$select public.prepare_saas_checkout(t.id('gymE'), 'pilot', 'monthly')$$, 'XS422', 'checkout: hidden plan not for sale');
 select t.fails($$select public.prepare_saas_checkout(t.id('gymE'), 'growth', 'weekly')$$, 'XS422', 'checkout: unknown cycle');
+reset role;
+update public.saas_plan_versions set status = 'draft', provisional = true where plan_id = 'pro' and version = 1;
+set role authenticated;
+select t.as_user('00000000-0000-0000-0000-0000000000e1');
+select t.eq((public.prepare_saas_checkout(t.id('gymE'), 'pro', 'monthly')->>'provisional')::boolean, true, 'checkout: draft Pro is provisional');
 reset role;
 update public.saas_billing_settings set allow_provisional_checkout = false;
 set role authenticated;
@@ -175,6 +182,7 @@ select t.as_user('00000000-0000-0000-0000-0000000000e1');
 select t.fails($$select public.prepare_saas_checkout(t.id('gymE'), 'pro', 'monthly')$$, 'XS503', 'provisional plan blocked when switched off');
 reset role;
 update public.saas_billing_settings set allow_provisional_checkout = true;
+update public.saas_plan_versions set status = 'active', provisional = false where plan_id = 'pro' and version = 1;
 
 -- ================================================================ verified payment via webhook (idempotent, out of order)
 set role authenticated;
@@ -227,7 +235,7 @@ set role service_role;
 select public.ingest_gateway_event('evt_E2_paid', 'payment_link.paid', t.paid_event('plink_E2', 'pay_E2', (select amount_paise from public.saas_payments where link_id = 'plink_E2')), null);
 reset role;
 select t.eq(public.gym_entitlements(t.id('gymE'))->>'plan_id', 'pro', 'upgrade applied at once');
-select t.eq((select current_period_end - current_period_start = interval '1 month' and current_period_start <= now()
+select t.eq((select current_period_start + interval '1 month' = current_period_end and current_period_start <= now()
              from public.gym_subscriptions where gym_id = t.id('gymE')), true, 'upgrade starts a fresh month now');
 select t.eq((select i.credit_paise > 0 and i.subtotal_paise = 199900 and i.total_paise = 199900 - i.credit_paise from public.saas_invoices i
              join public.saas_payments p on p.id = i.payment_id where p.link_id = 'plink_E2'), true, 'invoice shows list price, credit and total');

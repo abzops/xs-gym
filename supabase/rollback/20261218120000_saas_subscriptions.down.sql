@@ -1,4 +1,4 @@
--- ROLLBACK for 20261119170000_saas_subscriptions.sql
+-- ROLLBACK for 20261218120000_saas_subscriptions.sql
 --
 -- Returns the database to the 20261119120153_saas_billing model (one price,
 -- payment links) WITHOUT touching gyms, members or member money.
@@ -12,9 +12,10 @@
 -- Run as the database owner in one transaction:  psql -1 -f this_file.sql
 --
 -- Access after rollback: the legacy columns (status, paid_until, trial_ends_at)
--- were kept in sync, so the old rule decides again. Pilot gyms keep access
--- (status active, no end date); trials end on their trial date; paid gyms keep
--- their paid_until.
+-- were kept in sync, so the old rule decides again: gyms made active by hand
+-- keep access until their paid_until; trials end on their trial date; paid gyms
+-- keep their paid_until; a trial that had already ended stays locked (status
+-- 'suspended' — set it back to 'trial' with a new trial_ends_at to extend it).
 
 -- 1. Triggers
 drop trigger if exists gym_subscriptions_sync_legacy on public.gym_subscriptions;
@@ -136,6 +137,6 @@ drop table public.saas_invoices, public.saas_invoice_counters, public.saas_refun
 do $$
 begin
   if to_regclass('supabase_migrations.schema_migrations') is not null then
-    delete from supabase_migrations.schema_migrations where version = '20261119170000';
+    delete from supabase_migrations.schema_migrations where version = '20261218120000';
   end if;
 end $$;

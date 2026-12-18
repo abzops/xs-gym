@@ -5,6 +5,17 @@ Versions follow semantic versioning from the first app release.
 
 ## [Unreleased]
 
+### Changed — three plans approved for sale (18 Dec 2026)
+
+- Starter ₹499 / ₹4,990, Growth ₹999 / ₹9,990, Pro ₹1,999 / ₹19,990 a branch (monthly / yearly),
+  approved by Abhinand; version 1 of each plan is active, not provisional.
+- Existing gyms keep what they have: paid gyms stay on their paid period, trials keep their end date
+  with Pro features, gyms made active by hand stay complimentary only until their paid date, and an
+  ended trial stays ended. Nobody gets open-ended free access.
+- Xelorsoft test gyms (`billing_test`) still get access from Razorpay test payments; real gyms never do.
+- Confirmed-payment receipt sheet moved to the new Subscription page; profile shows the plan name.
+- Billing support address is support@xelorsoft.com.
+
 ### Added — XS Gym plans and subscription engine (branch feat/saas-subscriptions, not deployed)
 
 - Starter, Growth and Pro plans as versioned, **provisional** prices (draft until a Xelorsoft

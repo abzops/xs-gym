@@ -26,9 +26,9 @@ export const enquiries = [
 const feats = (a, e, x, s) => ({ analytics: a, enquiries: e, xs_ai: x, priority_support: s });
 export const pricing = {
   plans: [
-    { id: 'starter', name: 'Starter', tagline: 'Everything a single gym needs at the front desk', rank: 1, version: 1, provisional: true, monthly_paise: 49900, annual_paise: 499000, trial_days: 30, features: feats(false, false, false, false), member_limit: 200, staff_limit: 2, branch_limit: 1, addons: [] },
-    { id: 'growth', name: 'Growth', tagline: 'Analytics, leads and XS AI for a growing gym', rank: 2, version: 1, provisional: true, monthly_paise: 99900, annual_paise: 999000, trial_days: 30, features: feats(true, true, true, false), member_limit: 1000, staff_limit: 6, branch_limit: 1, addons: [] },
-    { id: 'pro', name: 'Pro', tagline: 'No member limit, more staff and priority support', rank: 3, version: 1, provisional: true, monthly_paise: 199900, annual_paise: 1999000, trial_days: 30, features: feats(true, true, true, true), member_limit: null, staff_limit: 20, branch_limit: 1, addons: ['extra_branch'] }],
+    { id: 'starter', name: 'Starter', tagline: 'Everything a single gym needs at the front desk', rank: 1, version: 1, provisional: false, monthly_paise: 49900, annual_paise: 499000, trial_days: 30, features: feats(false, false, false, false), member_limit: 200, staff_limit: 2, branch_limit: 1, addons: [] },
+    { id: 'growth', name: 'Growth', tagline: 'Analytics, leads and XS AI for a growing gym', rank: 2, version: 1, provisional: false, monthly_paise: 99900, annual_paise: 999000, trial_days: 30, features: feats(true, true, true, false), member_limit: 1000, staff_limit: 6, branch_limit: 1, addons: [] },
+    { id: 'pro', name: 'Pro', tagline: 'No member limit, more staff and priority support', rank: 3, version: 1, provisional: false, monthly_paise: 199900, annual_paise: 1999000, trial_days: 30, features: feats(true, true, true, true), member_limit: null, staff_limit: 20, branch_limit: 1, addons: ['extra_branch'] }],
   features: [
     ['core_operations', 'Members, plans, renewals, payments and receipts', false, true], ['expenses', 'Expenses and daily collection report', false, true],
     ['dues_reminders', 'Dues and expiry lists with WhatsApp reminders', false, true], ['csv_import_export', 'Import members from Excel and export your data', false, true],
@@ -37,11 +37,11 @@ export const pricing = {
     ['priority_support', 'Priority WhatsApp support', false, true], ['multi_branch', 'Several branches under one account', false, false], ['auto_whatsapp', 'Automatic WhatsApp reminders', false, false],
   ].map(([key, label, gated, available], i) => ({ key, label, description: null, gated, available, sort: i + 1 })),
   addons: [{ code: 'extra_branch', label: 'Extra branch', description: null, monthly_price_paise: null, status: 'planned' }],
-  terms: { trial_days: 30, gst_status: 'unconfirmed', prices_include_gst: true, gst_rate_bp: 1800, support_email: 'billing@xelorsoft.com', grace_days: 10,
+  terms: { trial_days: 30, gst_status: 'unconfirmed', prices_include_gst: true, gst_rate_bp: 1800, support_email: 'support@xelorsoft.com', grace_days: 10,
     payment_terms: 'Plans are prepaid for one month or one year. Nothing renews or is charged automatically.' },
 };
 const ent = (over = {}) => ({ state: 'TRIALING', effective_state: 'TRIALING', access: 'full', can_write: true, plan_id: 'pro', plan_name: 'Pro', plan_version_id: 'v', plan_version: 1,
-  provisional: true, features: feats(true, true, true, true), limits: { members: null, staff: 20, branches: 1 }, usage: { members: 128, staff: 1 }, billing_cycle: null,
+  provisional: false, features: feats(true, true, true, true), limits: { members: null, staff: 20, branches: 1 }, usage: { members: 128, staff: 1 }, billing_cycle: null,
   trial_started_at: '2026-11-01T00:00:00Z', trial_ends_at: '2026-12-01T00:00:00Z', trial_eligible: true, current_period_start: null, current_period_end: null,
   past_due_since: null, grace_ends_at: null, cancel_effective_at: null, canceled_at: null, pending_plan_id: null, pending_cycle: null, complimentary_until: null,
   is_pilot: false, expired_access: 'read_only', ...over });
@@ -58,7 +58,7 @@ export const ENTITLEMENTS = {
 };
 export const state = { entitlements: ENTITLEMENTS.trial, admin: null };
 const invoice = { id: 'inv1', gym_id: gym.id, payment_id: 'sp1', number: 'TEST/2026-27/0003', doc_type: 'receipt', mode: 'test', issued_at: '2026-11-01T06:00:00Z',
-  supplier: { name: 'Xelorsoft', email: 'billing@xelorsoft.com', state_code: '32', gst_status: 'unconfirmed' }, customer: { name: 'Iron Temple Kozhikode', phone: '+919876500001', gym: gym.name },
+  supplier: { name: 'Xelorsoft', email: 'support@xelorsoft.com', state_code: '32', gst_status: 'unconfirmed' }, customer: { name: 'Iron Temple Kozhikode', phone: '+919876500001', gym: gym.name },
   lines: [{ description: 'XS Gym Growth — 1 month', kind: 'new', amount_paise: 99900 }], subtotal_paise: 99900, credit_paise: 0, taxable_paise: 99900,
   cgst_paise: 0, sgst_paise: 0, igst_paise: 0, tax_paise: 0, total_paise: 99900, gst_rate_bp: 0, place_of_supply: '32', period_start: '2026-11-01T00:00:00Z',
   period_end: '2026-12-01T00:00:00Z', status: 'paid', refunded_paise: 0 };
@@ -73,8 +73,8 @@ const metrics = { mrr_paise: 99900, arr_paise: 1198800, paying_customers: 1, arp
 function billingBody(p, u) {
   if (p.includes('/rpc/gym_entitlements')) return state.entitlements;
   if (p.includes('/rpc/public_pricing')) return pricing;
-  if (p.includes('/rpc/prepare_saas_checkout')) return { plan_id: 'growth', plan_name: 'Growth', cycle: 'monthly', months: 1, kind: 'new', provisional: true, list_price_paise: 99900,
-    credit_paise: 0, amount_paise: 99900, tax_paise: 0, period_start: '2026-12-01T00:00:00Z', period_end: '2027-01-01T00:00:00Z', gst_status: 'unconfirmed', prices_include_gst: true };
+  if (p.includes('/rpc/prepare_saas_checkout')) return { plan_id: 'growth', plan_name: 'Growth', cycle: 'monthly', months: 1, kind: 'new', provisional: false, list_price_paise: 99900,
+    credit_paise: 0, amount_paise: 99900, tax_paise: 0, period_start: new Date(Date.now() + 10 * 864e5).toISOString(), period_end: new Date(Date.now() + 41 * 864e5).toISOString(), gst_status: 'unconfirmed', prices_include_gst: true };
   if (p.endsWith('/saas_payments')) return [{ id: 'sp2', price_code: 'monthly', months: 1, amount_paise: 99900, credit_paise: 0, refunded_paise: 0, status: 'expired', mode: 'test', kind: 'new',
     billing_cycle: 'monthly', created_at: '2026-10-30T06:00:00Z', paid_at: null, period_start: null, period_end: null, grants_access: null, failure_reason: null }];
   if (p.endsWith('/saas_invoices')) return u.searchParams.has('id') ? invoice : [invoice];
@@ -86,9 +86,9 @@ function billingBody(p, u) {
   if (p.includes('/rpc/admin_subscriptions')) return adminSubs;
   if (p.includes('/rpc/admin_list_plan_versions')) return pricing.plans.map((pl) => ({ id: `v-${pl.id}`, plan_id: pl.id, plan_name: pl.name, is_public: true, version: 1,
     monthly_price_paise: pl.monthly_paise, annual_price_paise: pl.annual_paise, trial_days: 30, features: pl.features, member_limit: pl.member_limit, staff_limit: pl.staff_limit,
-    branch_limit: 1, status: 'draft', provisional: true, effective_from: null, effective_to: null, notes: null, subscribers: pl.id === 'growth' ? 1 : 0 }));
+    branch_limit: 1, status: 'active', provisional: false, effective_from: null, effective_to: null, notes: null, subscribers: pl.id === 'growth' ? 1 : 0 }));
   if (p.includes('/rpc/admin_get_settings')) return { role: 'owner', billing: { default_trial_days: 30, trial_plan_id: 'pro', past_due_days: 3, grace_days: 7, expired_access: 'read_only',
-    gst_status: 'unconfirmed', gstin: null, gst_rate_bp: 1800, prices_include_gst: true, legal_name: 'Xelorsoft', supplier_state_code: '32', support_email: 'billing@xelorsoft.com',
+    gst_status: 'unconfirmed', gstin: null, gst_rate_bp: 1800, prices_include_gst: true, legal_name: 'Xelorsoft', supplier_state_code: '32', support_email: 'support@xelorsoft.com',
     invoice_prefix: 'XS', payment_terms: pricing.terms.payment_terms, allow_provisional_checkout: true, test_payments_grant_access: false },
     cost_model: { fixed_infra_monthly_paise: 230000, infra_per_gym_monthly_paise: 2000, ai_cost_per_gym_monthly_paise: { starter: 0, growth: 6000, pro: 12000 }, gateway_fee_bp: 236,
       support_per_gym_monthly_paise: 10000, cac_paise: 150000, fixed_overhead_monthly_paise: 0 } };

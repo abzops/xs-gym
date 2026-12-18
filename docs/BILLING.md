@@ -18,9 +18,9 @@ Everything below that needs a founder is listed in §11.
 
 ## 2. Plans and entitlements
 
-Prices are **provisional suggestions** (§7) stored as *draft* plan versions. They show as
-"Provisional price" and can be paid only with Razorpay **test** keys until an owner
-activates a version.
+Prices were approved by Abhinand on 18 Dec 2026 and version 1 of Starter, Growth and Pro is
+*active*. New price versions start as *draft* (shown as "Provisional price", test payments only)
+until an owner activates them with `admin_activate_plan_version`.
 
 | | Starter | Growth | Pro |
 |---|---|---|---|
@@ -204,7 +204,7 @@ No price increases happen automatically; nothing is published without an owner a
 ## 9. Deploying (needs founder approval — not done)
 1. Backup (Supabase Pro, or `pg_dump`), and export `saas_*` tables.
 2. Decide §11 items 1–6. Add platform admins (§6).
-3. Apply `supabase/migrations/20261119170000_saas_subscriptions.sql` with the Supabase CLI
+3. Apply `supabase/migrations/20261218120000_saas_subscriptions.sql` with the Supabase CLI
    (`supabase db push`) or the SQL editor, in one transaction. Then run the security advisors.
 4. Deploy Edge Functions `xs-billing`, `xs-billing-webhook`, `xs-ai`.
 5. Merge to `main` (CI publishes the app). Older app builds keep working meanwhile
@@ -219,7 +219,7 @@ No price increases happen automatically; nothing is published without an owner a
    settings, then switches to `rzp_live_` keys. Provisional prices can never be paid live.
 
 ## 10. Rollback
-`supabase/rollback/20261119170000_saas_subscriptions.down.sql` (tested by
+`supabase/rollback/20261218120000_saas_subscriptions.down.sql` (tested by
 `migration_safety.sh`): restores the payment-link model, original `can_write`,
 `apply_saas_payment` and `gym_analytics`; drops the new tables and columns. Gym,
 member, money and staff rows are untouched; legacy columns already hold the right

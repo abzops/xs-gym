@@ -21,13 +21,13 @@ const cases = [
     const cards = await p.locator('.plan-card').count();
     await p.getByRole('button', { name: /Yearly/ }).click();
     const yearly = await p.getByText('/ year').count();
-    return cards === 3 && yearly === 3 && (await p.getByText('Provisional price').count()) === 3;
+    return cards === 3 && yearly === 3 && (await p.getByText('Provisional price').count()) === 0 && (await p.getByText('₹19,990').count()) === 1;
   }],
   ['billing-trial', `${g}/billing`, 'trial', null, async (p) => {
     await p.getByText('Choose a plan').waitFor();
     await p.getByRole('button', { name: 'Choose Growth' }).click();
     await p.getByRole('button', { name: /Pay ₹999 with Razorpay/ }).waitFor();
-    const ok = (await p.getByText('no trial days are lost').count()) === 1 && (await p.getByText(/Provisional price\. Online payment opens/).count()) === 1;
+    const ok = (await p.getByText('no trial days are lost').count()) === 1 && (await p.getByText(/Provisional price/).count()) === 0;
     await p.screenshot({ path: `${outDir}/${p.vp}-billing-checkout.png` });
     return ok;
   }],
@@ -76,8 +76,8 @@ const cases = [
   }],
   ['admin-pricing', 'admin', 'trial', 'owner', async (p) => {
     await p.getByRole('button', { name: 'Pricing' }).click();
-    await p.getByRole('button', { name: 'Activate' }).first().waitFor();
-    return (await p.getByRole('button', { name: 'Activate' }).count()) === 3;
+    await p.getByText('₹1,999').first().waitFor();
+    return (await p.getByRole('button', { name: 'Activate' }).count()) === 0;   // approved prices are already on sale
   }],
   ['admin-refused', 'admin', 'trial', null, async (p) => {
     await p.getByText('This page is for the Xelorsoft team.').waitFor();

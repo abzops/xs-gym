@@ -47,7 +47,7 @@ try {
     await page.waitForURL(u => !u.searchParams.has('billing'));
     const open = () => page.locator(width < 720 ? '.profile-phone' : '.profile-side').click();
     await open();
-    await dialog.getByText('XS Gym · Monthly').waitFor();
+    await dialog.getByText(/^XS Gym · (\w+ · )?Monthly$/).waitFor();
     await capture('profile');
     const input = dialog.locator('input[type=file]');
     await input.setInputFiles({ name:'bad.jpg', mimeType:'image/jpeg', buffer:Buffer.from('bad') });

@@ -66,7 +66,7 @@
 
 - NOT deployed; production untouched. Read `docs/BILLING.md` (design, tests, deploy and
   rollback steps, founder decisions).
-- Migration `20261119170000_saas_subscriptions` (+ rollback in `supabase/rollback/`):
+- Migration `20261218120000_saas_subscriptions` (+ rollback in `supabase/rollback/`):
   versioned plans (Starter/Growth/Pro drafts, provisional), state machine, entitlements,
   trial registry, invoices, gateway event ledger, refunds/disputes, reminders queue,
   platform admins, cost model and metrics. Existing gyms grandfathered as pilots.
