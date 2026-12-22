@@ -14,7 +14,7 @@ export function PricingPage() {
   const [cycle, setCycle] = useState<Cycle>('monthly');
   const pricing = useQuery({ queryKey: ['public-pricing'], queryFn: loadPricing, staleTime: 5 * 60_000 });
   const provisional = pricing.data?.plans.some((p) => p.provisional);
-  const trialDays = pricing.data?.terms.trial_days ?? 30;
+  const trialDays = pricing.data?.terms.trial_days ?? 14;
 
   return (
     <div className="lp">

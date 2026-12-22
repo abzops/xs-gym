@@ -85,6 +85,8 @@ SNAP="select md5(string_agg(t, '|' order by t)) from (
   union all select 'sp' || id || status || amount_paise || coalesce(period_end::text,'') from public.saas_payments) x(t)"
 ACCESS="select string_agg(k || '=' || private.can_write(v), ',' order by k) from public.zz_ids"
 before_snap=$(q "$SNAP"); before_access=$(q "$ACCESS")
+TRIAL_END="select trial_ends_at from public.gym_subscriptions where gym_id = (select v from public.zz_ids where k = 'gym102')"
+before_trial_end=$(q "$TRIAL_END")
 before_paid=$(q "select paid_until from public.gym_subscriptions where gym_id = (select v from public.zz_ids where k = 'gym103')")
 echo "before: access $before_access"
 
@@ -115,6 +117,7 @@ echo "after upgrade: access $after_access"
   && ok "upgrade: trial gym records member payments" || fail "trial gym cannot record a payment"
 # the trial that would have locked on its end date is now complimentary
 [ "$(q "select private.can_write((select v from public.zz_ids where k = 'gym102'))")" = "t" ] && ok "upgrade: trial gym keeps writing until its trial ends" || fail "trial gym"
+[ "$(q "$TRIAL_END")" = "$before_trial_end" ] && ok "upgrade: running 30-day trial keeps its end date (new gyms get 14 days)" || fail "trial end moved: $(q "$TRIAL_END") (was $before_trial_end)"
 [ "$(q "select v.features->>'xs_ai' from public.gym_subscriptions s join public.saas_plan_versions v on v.id = s.plan_version_id where s.gym_id = (select v from public.zz_ids where k = 'gym102')")" = "true" ] && ok "upgrade: trial gym has Pro features" || fail "trial features"
 before_snap=$(q "$SNAP")
 

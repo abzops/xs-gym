@@ -14,6 +14,7 @@
 --   feature); a gym on a free trial keeps its trial end date with Pro features
 --   and then chooses a plan; a gym made active by hand stays complimentary until
 --   its paid_until. Nobody is locked out early and nobody gets free access forever.
+-- * New gyms get a 14-day free trial (Abhinand, 22 Dec 2026); trials already running keep their end date.
 -- * Starter / Growth / Pro prices were approved by Abhinand on 18 Dec 2026
 --   (per branch, monthly / yearly): ₹499 / ₹4,990, ₹999 / ₹9,990, ₹1,999 / ₹19,990.
 -- * A paid period is only granted by the server after Razorpay confirms the
@@ -71,7 +72,7 @@ create table public.saas_plan_versions (
   currency            text not null default 'INR' check (currency = 'INR'),
   monthly_price_paise int  check (monthly_price_paise >= 100),
   annual_price_paise  int  check (annual_price_paise >= 100),
-  trial_days          int  not null default 30 check (trial_days between 0 and 90),
+  trial_days          int  not null default 14 check (trial_days between 0 and 90),
   features            jsonb not null default '{}'::jsonb check (jsonb_typeof(features) = 'object'),
   member_limit        int  check (member_limit > 0),       -- null = no limit
   staff_limit         int  check (staff_limit >= 0),       -- active non-owner staff; null = no limit
@@ -94,11 +95,11 @@ create unique index saas_plan_versions_one_active on public.saas_plan_versions (
 insert into public.saas_plan_versions
   (plan_id, version, monthly_price_paise, annual_price_paise, trial_days, features, member_limit, staff_limit, branch_limit, addons_allowed, status, provisional, notes)
 values
-  ('starter', 1,  49900,  499000, 30, '{"analytics":false,"enquiries":false,"xs_ai":false,"priority_support":false}', 200,  2,  1, '{}',
+  ('starter', 1,  49900,  499000, 14, '{"analytics":false,"enquiries":false,"xs_ai":false,"priority_support":false}', 200,  2,  1, '{}',
    'active', false, 'Approved by Abhinand on 18 Dec 2026'),
-  ('growth',  1,  99900,  999000, 30, '{"analytics":true,"enquiries":true,"xs_ai":true,"priority_support":false}',   1000, 6,  1, '{}',
+  ('growth',  1,  99900,  999000, 14, '{"analytics":true,"enquiries":true,"xs_ai":true,"priority_support":false}',   1000, 6,  1, '{}',
    'active', false, 'Approved by Abhinand on 18 Dec 2026'),
-  ('pro',     1, 199900, 1999000, 30, '{"analytics":true,"enquiries":true,"xs_ai":true,"priority_support":true}',    null, 20, 1, '{extra_branch}',
+  ('pro',     1, 199900, 1999000, 14, '{"analytics":true,"enquiries":true,"xs_ai":true,"priority_support":true}',    null, 20, 1, '{extra_branch}',
    'active', false, 'Approved by Abhinand on 18 Dec 2026. Multi-branch is not built yet.'),
   ('pilot',   1, null, null, 0, '{"analytics":true,"enquiries":true,"xs_ai":true,"priority_support":true}', null, null, 1, '{}',
    'active', false, 'Complimentary pilot access; never sold');
@@ -127,7 +128,7 @@ insert into public.saas_addons (code, label, description) values
 
 create table public.saas_billing_settings (
   id                         boolean primary key default true check (id),
-  default_trial_days         int  not null default 30 check (default_trial_days between 0 and 90),
+  default_trial_days         int  not null default 14 check (default_trial_days between 0 and 90),
   trial_plan_id              text not null default 'pro' references public.saas_plans (id),
   past_due_days              int  not null default 3 check (past_due_days between 0 and 30),
   grace_days                 int  not null default 7 check (grace_days between 0 and 30),
@@ -1625,7 +1626,7 @@ begin
   insert into public.saas_plan_versions (plan_id, version, monthly_price_paise, annual_price_paise, trial_days, features,
     member_limit, staff_limit, branch_limit, status, provisional, notes, created_by)
   values (p_plan, coalesce((select max(version) from public.saas_plan_versions where plan_id = p_plan), 0) + 1,
-    p_monthly, p_annual, coalesce(p_trial_days, 30), p_features, p_member_limit, p_staff_limit, coalesce(p_branch_limit, 1),
+    p_monthly, p_annual, coalesce(p_trial_days, 14), p_features, p_member_limit, p_staff_limit, coalesce(p_branch_limit, 1),
     'draft', true, left(p_notes, 500), auth.uid())
   returning * into r;
   perform private.admin_log('plan_version.create', 'plan_version', r.id::text, p_notes, null, to_jsonb(r));

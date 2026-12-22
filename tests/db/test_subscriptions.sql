@@ -45,7 +45,7 @@ select t.eq((select string_agg(x->>'id', ',' order by (x->>'rank')::int) from js
 select t.eq((select bool_or((x->>'provisional')::boolean) from jsonb_array_elements(public.public_pricing()->'plans') x), false, 'pricing: approved plans are not provisional');
 select t.eq((select string_agg((x->>'monthly_paise') || '/' || (x->>'annual_paise'), ',' order by (x->>'rank')::int) from jsonb_array_elements(public.public_pricing()->'plans') x),
   '49900/499000,99900/999000,199900/1999000', 'pricing: approved prices ₹499/₹999/₹1,999 a month, ₹4,990/₹9,990/₹19,990 a year');
-select t.eq((public.public_pricing()#>>'{terms,trial_days}')::int, 30, 'pricing: 30-day trial');
+select t.eq((public.public_pricing()#>>'{terms,trial_days}')::int, 14, 'pricing: 14-day trial for new gyms');
 select t.fails($$select * from public.saas_billing_settings$$, 'permission denied', 'anon cannot read billing settings');
 select t.fails($$select * from public.saas_plan_versions$$, 'permission denied', 'anon cannot read plan versions');
 select t.fails($$select public.admin_overview()$$, 'permission denied', 'anon cannot call admin');
@@ -57,7 +57,7 @@ set role authenticated;
 select t.as_user('00000000-0000-0000-0000-0000000000e1');
 insert into t.ids select 'gymE', id from public.create_gym('Trial Gym E', '9876511111');
 select t.eq((t.sub(t.id('gymE'))).state, 'TRIALING', 'trial: new gym is trialing');
-select t.eq((select (trial_ends_at - trial_started_at) = interval '30 days' from public.gym_subscriptions where gym_id = t.id('gymE')), true, 'trial: 30 days');
+select t.eq((select (trial_ends_at - trial_started_at) = interval '14 days' from public.gym_subscriptions where gym_id = t.id('gymE')), true, 'trial: 14 days');
 select t.eq(public.gym_entitlements(t.id('gymE'))->>'plan_id', 'pro', 'trial: trial uses Pro features');
 select t.eq((public.gym_entitlements(t.id('gymE'))->>'can_write')::boolean, true, 'trial: can write');
 select t.eq((t.sub(t.id('gymE'))).status, 'trial', 'trial: legacy status kept in sync');

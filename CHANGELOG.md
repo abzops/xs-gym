@@ -7,6 +7,8 @@ Versions follow semantic versioning from the first app release.
 
 ### Changed — three plans approved for sale (18 Dec 2026)
 
+- New gyms get a **14-day** free trial (was 30; Abhinand, 22 Dec 2026). Trials already running keep their end date.
+
 - Starter ₹499 / ₹4,990, Growth ₹999 / ₹9,990, Pro ₹1,999 / ₹19,990 a branch (monthly / yearly),
   approved by Abhinand; version 1 of each plan is active, not provisional.
 - Existing gyms keep what they have: paid gyms stay on their paid period, trials keep their end date

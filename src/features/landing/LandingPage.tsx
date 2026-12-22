@@ -212,7 +212,7 @@ const FAQ = [
   ['Is my gym’s data kept separate?', 'Yes. Every row belongs to one gym, and the database refuses any request that crosses gyms — not just the app screens.'],
   ['Do I need to install anything?', 'No. Open it in the browser on any phone, tablet or laptop. On a phone, Add to Home Screen and it opens full-screen like an app.'],
   ['Can my staff share one login?', 'They each get their own, so you always know who checked someone in or took a payment.'],
-  ['What happens after the 30-day trial?', 'Nothing is deleted. You can still view and export everything; changes pause until the subscription is renewed.'],
+  ['What happens after the 14-day trial?', 'Nothing is deleted. You can still view and export everything; changes pause until the subscription is renewed.'],
   ['Can I bring my existing member list?', 'Yes. Import a CSV from Excel or Google Sheets. You see every row checked before anything is saved.'],
 ];
 
@@ -270,7 +270,7 @@ export function LandingPage() {
               Members, renewals, payments and every rupee collected — on the phone, tablet or laptop you already have.
             </p>
             <div className="row rise" style={{ ['--d' as string]: '480ms' }}>
-              <Link className="btn primary on-dark lg" to="/login?mode=signup">Start 30-day free trial</Link>
+              <Link className="btn primary on-dark lg" to="/login?mode=signup">Start 14-day free trial</Link>
               <Link className="btn on-dark lg" to="/login">Sign in</Link>
             </div>
             <p className="lp-fine rise" style={{ ['--d' as string]: '560ms' }}>Every feature included in the trial. No card needed.</p>
@@ -385,7 +385,7 @@ export function LandingPage() {
         <div className="lp-wrap">
           <Reveal className="cta-in">
             <h2>Try it on tomorrow morning’s rush.</h2>
-            <p>30 days, every feature, your own data.</p>
+            <p>14 days, every feature, your own data.</p>
             <div className="row" style={{ justifyContent: 'center' }}>
               <Link className="btn primary on-dark lg" to="/login?mode=signup">Start free trial</Link>
               <Link className="btn on-dark lg" to="/pricing">See pricing</Link>
