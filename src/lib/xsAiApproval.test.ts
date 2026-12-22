@@ -11,6 +11,7 @@ const OWNER = ['members.read', 'members.write', 'payments.read', 'payments.recor
 
 function harness(opts: { perms?: string[]; members?: unknown[]; model?: (body: { messages: { role: string; content: string }[] }) => unknown; signedIn?: boolean; plan?: unknown } = {}) {
   const rpcCalls: { fn: string; args: Record<string, unknown> }[] = [];
+  const usage: { kind: string; model_calls: number }[] = [];
   const modelCalls: unknown[] = [];
   const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -26,6 +27,7 @@ function harness(opts: { perms?: string[]; members?: unknown[]; model?: (body: {
       const args = JSON.parse(String(init?.body));
       // The plan check is a read; only commands count as changes.
       if (fn === 'gym_entitlements') return json(opts.plan ?? { features: { xs_ai: true } });
+      if (fn === 'record_xs_ai_use') { usage.push({ kind: args.p_kind, model_calls: args.p_model_calls }); return json(null); }
       rpcCalls.push({ fn, args });
       if (fn === 'record_payment') return json({ id: '44444444-4444-4444-8444-444444444444', amount_paise: args.p_amount_paise, method: args.p_method });
       if (fn === 'dashboard_summary') return json({ financial: { collections_today: 250000, reversals_today: 0, cash_today: 100000, upi_today: 150000 } });
@@ -39,7 +41,7 @@ function harness(opts: { perms?: string[]; members?: unknown[]; model?: (body: {
   });
   const env: AgentEnv = { supabaseUrl: 'https://db.test', anonKey: 'anon', userToken: 'user-jwt', fetch: fetcher as typeof fetch,
     providers: [{ name: 'Fake', baseUrl: 'https://llm.test/v1', apiKey: 'k', model: 'fake' }], now: () => new Date('2026-11-14T10:00:00Z') };
-  return { env, rpcCalls, modelCalls, fetcher };
+  return { env, rpcCalls, modelCalls, fetcher, usage };
 }
 const toolCall = (name: string, args: unknown, id = 'call_1') => ({ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
 
@@ -52,7 +54,9 @@ describe('XS AI approval flow', () => {
     expect(out.pending![0].lines).toContain('Rahul Krishnan · XS-0001');
     expect(out.pending![0].lines).toContain('₹1,500 · UPI');
     expect(h.rpcCalls.filter((c) => c.fn === 'record_payment')).toHaveLength(0);
-    expect(h.modelCalls).toHaveLength(1); // no second model round trip
+    expect(h.modelCalls).toHaveLength(0); // a fixed command rule understood it: no AI cost
+    expect(out.source).toBe('rules');
+    expect(h.usage).toEqual([{ kind: 'rules', model_calls: 0 }]);
   });
 
   it('records the payment only on approve, with the card id as idempotency key', async () => {
@@ -65,7 +69,7 @@ describe('XS AI approval flow', () => {
     expect(out.actions[0]).toMatchObject({ ok: true, tool: 'record_payment' });
     expect(out.actions[0].undo?.rpc).toBe('reverse_payment');
     expect(out.reply).toMatch(/^Done ✓/);
-    expect(h.modelCalls).toHaveLength(1); // approval itself never calls the model
+    expect(h.modelCalls).toHaveLength(0); // neither the rule nor the approval calls the model
   });
 
   it('refuses an approved action the role is not allowed to do', async () => {
@@ -82,7 +86,16 @@ describe('XS AI approval flow', () => {
     expect(h.rpcCalls).toHaveLength(0);
   });
 
-  it('asks which member when a name matches two people, and shows no card', async () => {
+  it('asks which member when a name matches two people (rules, no AI), and shows no card', async () => {
+    const h = harness({ members: [RAHUL, RAHUL2] });
+    const out = await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'Rahul paid 1000 cash' }] }, h.env);
+    expect(out.pending).toBeUndefined();
+    expect(out.reply).toBe('Which Rahul? Rahul Krishnan (XS-0001), Rahul Menon (XS-0002).');
+    expect(h.modelCalls).toHaveLength(0);
+    expect(h.rpcCalls).toHaveLength(0);
+  });
+
+  it('lets the model ask which member when the rules do not understand the message', async () => {
     let n = 0;
     const h = harness({ members: [RAHUL, RAHUL2], model: (body) => {
       n++;
@@ -90,9 +103,11 @@ describe('XS AI approval flow', () => {
       expect(body.messages.at(-1)!.content).toContain('more than one member');
       return { role: 'assistant', content: 'Which Rahul: Rahul Krishnan or Rahul Menon?' };
     } });
-    const out = await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'Rahul paid 1000 cash' }] }, h.env);
+    const out = await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'take a thousand in cash from Rahul for his fees' }] }, h.env);
     expect(out.pending).toBeUndefined();
     expect(out.reply).toContain('Which Rahul');
+    expect(out.source).toBe('ai');
+    expect(h.usage).toEqual([{ kind: 'ai', model_calls: 2 }]);
     expect(h.rpcCalls).toHaveLength(0);
   });
 

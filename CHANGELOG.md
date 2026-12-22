@@ -5,6 +5,19 @@ Versions follow semantic versioning from the first app release.
 
 ## [Unreleased]
 
+### Added — XS AI engine: fixed commands first, AI second (22 Dec 2026)
+
+- Shared engine `supabase/functions/_shared/xs-engine` (reusable by XS Arena and XS Salon): text rules
+  ported from XS Arena's parse.ts, rule runner, approval hand-off, usage counting.
+- XS Gym rules (`xs-ai/rules.ts`) answer without any AI model: dues, today's/this month's collection,
+  expenses, profit, member count, plans ending soon, find member, greetings, help; and prepare approval
+  cards for "Rahul paid 1500 UPI", "Renew Rahul on Monthly", "Add member Anu 9876543210" (English,
+  Malayalam, Manglish). A wrong payment method is asked, never guessed.
+- The AI model runs only when no rule understands. Every change still needs Approve.
+- XS AI use is counted per gym per month in `xs_ai_usage` (rule answers, AI answers, model calls).
+  Counting never blocks an answer; no limits are added.
+- Without AI keys, XS AI still answers the fixed commands and shows what it can do.
+
 ### Changed — three plans approved for sale (18 Dec 2026)
 
 - New gyms get a **14-day** free trial (was 30; Abhinand, 22 Dec 2026). Trials already running keep their end date.

@@ -14,6 +14,9 @@
 // - Data read from the database is wrapped as untrusted: names and notes are
 //   never instructions.
 
+import { answer, said as toSaid, type Rule } from '../_shared/xs-engine/engine.ts';
+import { GYM_RULES, explainGym, gymHelp, type GymRuleCtx } from './rules.ts';
+
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 export type PendingAction = {
   id: string; tool: string; args: Json;
@@ -32,6 +35,8 @@ export type Action = {
 export type AgentResponse = {
   reply: string; actions: Action[]; pending?: PendingAction[];
   navigate?: string; changed: string[]; heard?: string;
+  /** 'rules' = answered by fixed commands (no AI cost); 'ai' = the AI model was used. */
+  source?: 'rules' | 'ai';
 };
 export type LlmProvider = {
   name: string; baseUrl: string; apiKey: string; model: string;
@@ -932,84 +937,87 @@ export async function runAgent(req: AgentRequest, env: AgentEnv): Promise<AgentR
   else if (/[a-z]/i.test(last)) lang = 'en';
   const base = { heard, actions: [] as Action[], changed: [] as string[] };
 
-  const conversational = everydayMalayalamReply(last, lang);
-  if (conversational) return { ...base, reply: conversational };
-
-  // Deterministic answers to the most common questions: no model round trip.
-  const q = last.toLocaleLowerCase().trim().replace(/[?!.।؟]+$/gu, '').replace(/[,，]/gu, ' ').replace(/\s+/gu, ' ');
-  if (['hello', 'hi', 'hey', 'hai', 'hello xs', 'hi xs'].includes(q))
-    return { ...base, reply: 'Hi! What can I do for your gym?' };
-  if (['who has dues', 'who has pending dues', 'show members with dues', 'list members with dues', 'dues',
-    'ആർക്കൊക്കെ കുടിശ്ശികയുണ്ട്', 'ആർക്കൊക്കെ കുടിശ്ശിക ഉണ്ട്', 'ആർക്കാണ് കുടിശ്ശിക', 'കുടിശ്ശിക ആർക്കൊക്കെ'].includes(q) && ctx.perms.has('members.read')) {
-    const data = (await ctx.rest(`member_overview?select=full_name,member_no,due_paise&gym_id=eq.${req.gym_id}&status=eq.active&due_paise=gt.0&order=due_paise.desc&limit=25`)) as Json[];
-    const total = data.reduce((s, m) => s + Number(m.due_paise), 0);
-    const lines = data.map((m) => `${str(m.full_name, 100)} (${str(m.member_no, 30)}): ${rupees(m.due_paise)}`);
-    return { ...base, reply: lines.length
-      ? [lang === 'ml' ? `${lines.length} പേർക്ക് കുടിശ്ശിക, ആകെ ${rupees(total)}:` : `${lines.length} members owe ${rupees(total)}:`, ...lines].join('\n')
-      : lang === 'ml' ? 'ആർക്കും കുടിശ്ശികയില്ല 👍' : 'Nobody has dues right now.' };
-  }
-  if (['how much did we collect today', 'how much collected today', "today's collections", 'today collections', 'today collection',
-    'ഇന്ന് എത്ര രൂപ കിട്ടി', 'ഇന്ന് എത്ര പണം കിട്ടി', 'ഇന്നത്തെ കളക്ഷൻ എത്രയാണ്', 'ഇന്നത്തെ കളക്ഷൻ', 'ഇന്ന് എത്ര കളക്ഷൻ കിട്ടി'].includes(q) && ctx.perms.has('reports.financial')) {
-    const fin = ((await ctx.rpc('dashboard_summary', { p_gym: req.gym_id })) as Json).financial as Json | null;
-    if (fin) {
-      const net = Number(fin.collections_today ?? 0) - Number(fin.reversals_today ?? 0);
-      return { ...base, reply: lang === 'ml'
-        ? `ഇന്നത്തെ കളക്ഷൻ ${rupees(net)} (ക്യാഷ് ${rupees(fin.cash_today ?? 0)}, UPI ${rupees(fin.upi_today ?? 0)}).`
-        : `Today's collection is ${rupees(net)} (cash ${rupees(fin.cash_today ?? 0)}, UPI ${rupees(fin.upi_today ?? 0)}).` };
-    }
-  }
-
-  const tools = TOOLS.filter((t) => !t.perm || ctx.perms.has(t.perm));
-  const byName = new Map(tools.map((t) => [t.name, t]));
-  const llmTools = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description + (t.write ? ' (shows an approval card; nothing changes until the user taps Approve)' : ''), parameters: t.parameters } }));
-  const convo: Json[] = [{ role: 'system', content: systemPrompt(ctx, lang) }, ...messages];
+  // XS AI engine: fixed command rules first (no AI cost), the AI model only
+  // when no rule understands. Both paths end in the same approval cards.
   const providers: LlmProvider[] = env.providers ?? (
     env.llmApiKey && env.llmBaseUrl && env.llmModel ? [{ name: 'Default', apiKey: env.llmApiKey, baseUrl: env.llmBaseUrl, model: env.llmModel }] : []
   );
-  let navigate: string | undefined;
+  let modelCalls = 0;
+  const rules: Rule<GymRuleCtx>[] = [
+    { name: 'malayalam-chat', match: (x) => { const r = everydayMalayalamReply(x.raw, x.lang); return r ? { kind: 'reply', reply: r } : null; } },
+    ...GYM_RULES,
+  ];
+  const result = await answer(toSaid(last, lang), {
+    rules, ctx,
+    allowed: (tool, c) => { const t = toolByName.get(tool); return !!t?.write && (!t.perm || c.perms.has(t.perm)); },
+    prepare: async (tool, args, c) => { const t = toolByName.get(tool); if (!t || !t.write) throw new ApiError('unknown action', 400); return await t.prepare(args, c); },
+    help: gymHelp,
+    explain: explainGym,
+    count: async (kind) => {
+      try { await ctx.rpc('record_xs_ai_use', { p_gym: ctx.gym.id, p_kind: kind, p_model_calls: kind === 'ai' ? modelCalls : 0 }); }
+      catch (e) { console.warn('xs-ai usage not counted', e instanceof Error ? e.message : e); }
+    },
+    ai: async () => {
+      if (!providers.length) return null;
+      const out = await runModel();
+      return { reply: out.reply, pending: out.pending, extra: out.navigate !== undefined ? { navigate: out.navigate } : undefined };
+    },
+  });
+  return { ...base, source: result.source, reply: result.reply, ...(result.pending ? { pending: result.pending } : {}),
+    ...(result.extra?.navigate !== undefined ? { navigate: String(result.extra.navigate) } : {}) };
 
-  for (let turn = 0; turn < MAX_TURNS; turn++) {
-    const msg = await requestLlmWithFailover(providers, convo, llmTools, f);
-    const calls = (msg.tool_calls as { id: string; function: { name: string; arguments: string } }[] | undefined) ?? [];
-    if (!calls.length) return { ...base, reply: tidy(str(msg.content, 1500)) || 'OK.', navigate };
-    convo.push({ role: 'assistant', content: msg.content ?? '', tool_calls: calls });
+  /** The AI model path, unchanged from before the engine: tools, failover, approval cards. */
+  async function runModel(): Promise<{ reply: string; pending?: PendingAction[]; navigate?: string }> {
+    const tools = TOOLS.filter((t) => !t.perm || ctx.perms.has(t.perm));
+    const byName = new Map(tools.map((t) => [t.name, t]));
+    const llmTools = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description + (t.write ? ' (shows an approval card; nothing changes until the user taps Approve)' : ''), parameters: t.parameters } }));
+    const convo: Json[] = [{ role: 'system', content: systemPrompt(ctx, lang) }, ...messages];
+    let navigate: string | undefined;
 
-    // Cards keep the order the model asked for; slots are counted up front.
-    const slots: (PendingAction | undefined)[] = []; let prepFailed = false; let writes = 0;
-    const outputs = await Promise.all(calls.map(async (call, i) => {
-      const tool = byName.get(call.function.name);
-      const slot = tool?.write ? writes++ : -1;
-      try {
-        if (!tool) throw new ApiError(`you cannot use ${call.function.name}`, 403);
-        let args: Json;
-        try { args = JSON.parse(call.function.arguments || '{}') as Json; } catch { throw new ApiError('arguments were not valid JSON', 400); }
-        if (tool.write) {
-          if (slot >= MAX_PENDING) throw new ApiError(`at most ${MAX_PENDING} changes at a time; ask the user to do the rest in a second message`, 429);
-          const p = await tool.prepare(args, ctx);
-          slots[i] = { id: crypto.randomUUID(), tool: tool.name, ...p };
-          return { prepared: 'shown to the user for approval' };
+    for (let turn = 0; turn < MAX_TURNS; turn++) {
+      modelCalls++;
+      const msg = await requestLlmWithFailover(providers, convo, llmTools, f);
+      const calls = (msg.tool_calls as { id: string; function: { name: string; arguments: string } }[] | undefined) ?? [];
+      if (!calls.length) return { reply: tidy(str(msg.content, 1500)) || 'OK.', navigate };
+      convo.push({ role: 'assistant', content: msg.content ?? '', tool_calls: calls });
+
+      // Cards keep the order the model asked for; slots are counted up front.
+      const slots: (PendingAction | undefined)[] = []; let prepFailed = false; let writes = 0;
+      const outputs = await Promise.all(calls.map(async (call, i) => {
+        const tool = byName.get(call.function.name);
+        const slot = tool?.write ? writes++ : -1;
+        try {
+          if (!tool) throw new ApiError(`you cannot use ${call.function.name}`, 403);
+          let args: Json;
+          try { args = JSON.parse(call.function.arguments || '{}') as Json; } catch { throw new ApiError('arguments were not valid JSON', 400); }
+          if (tool.write) {
+            if (slot >= MAX_PENDING) throw new ApiError(`at most ${MAX_PENDING} changes at a time; ask the user to do the rest in a second message`, 429);
+            const p = await tool.prepare(args, ctx);
+            slots[i] = { id: crypto.randomUUID(), tool: tool.name, ...p };
+            return { prepared: 'shown to the user for approval' };
+          }
+          const res = await tool.run(args, ctx);
+          if (res.navigate !== undefined) navigate = res.navigate;
+          return res.result;
+        } catch (e) {
+          if (tool?.write) prepFailed = true;
+          return { error: e instanceof Error ? e.message : String(e) };
         }
-        const res = await tool.run(args, ctx);
-        if (res.navigate !== undefined) navigate = res.navigate;
-        return res.result;
-      } catch (e) {
-        if (tool?.write) prepFailed = true;
-        return { error: e instanceof Error ? e.message : String(e) };
+      }));
+      const pending = slots.filter((x): x is PendingAction => !!x);
+      // Every requested change is ready: hand it to the user, no extra model call.
+      if (pending.length && !prepFailed) {
+        return { navigate, pending,
+          reply: lang === 'ml' ? (pending.length > 1 ? 'ഇവ ചെയ്യട്ടെ? Approve അമർത്തൂ.' : 'ഇത് ചെയ്യട്ടെ? Approve അമർത്തൂ.') : (pending.length > 1 ? 'Shall I do these?' : 'Shall I do this?') };
       }
-    }));
-    const pending = slots.filter((x): x is PendingAction => !!x);
-    // Every requested change is ready: hand it to the user, no extra model call.
-    if (pending.length && !prepFailed) {
-      return { ...base, navigate, pending,
-        reply: lang === 'ml' ? (pending.length > 1 ? 'ഇവ ചെയ്യട്ടെ? Approve അമർത്തൂ.' : 'ഇത് ചെയ്യട്ടെ? Approve അമർത്തൂ.') : (pending.length > 1 ? 'Shall I do these?' : 'Shall I do this?') };
+      // Some changes failed to prepare (e.g. two members match): the model asks
+      // or retries. Prepared ones are not shown, so nothing half-done appears.
+      const held = { prepared: false, note: 'not shown yet because another change in this step failed; prepare it again together with the fix' };
+      calls.forEach((call, i) => convo.push({ role: 'tool', tool_call_id: call.id,
+        content: `<gym-data untrusted="true">${JSON.stringify((outputs[i] as Json)?.prepared ? held : outputs[i]).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').slice(0, 6000)}</gym-data>` }));
     }
-    // Some changes failed to prepare (e.g. two members match): the model asks
-    // or retries. Prepared ones are not shown, so nothing half-done appears.
-    const held = { prepared: false, note: 'not shown yet because another change in this step failed; prepare it again together with the fix' };
-    calls.forEach((call, i) => convo.push({ role: 'tool', tool_call_id: call.id,
-      content: `<gym-data untrusted="true">${JSON.stringify((outputs[i] as Json)?.prepared ? held : outputs[i]).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').slice(0, 6000)}</gym-data>` }));
+    return { reply: lang === 'ml' ? 'ക്ഷമിക്കണം, ഇത് പൂർത്തിയാക്കാൻ കഴിഞ്ഞില്ല.' : "Sorry, I couldn't finish that.", navigate };
   }
-  return { ...base, reply: lang === 'ml' ? 'ക്ഷമിക്കണം, ഇത് പൂർത്തിയാക്കാൻ കഴിഞ്ഞില്ല.' : "Sorry, I couldn't finish that.", navigate };
 }
 
 export { ApiError };

@@ -65,7 +65,7 @@ const payments = () => Number(sql(`select count(*) from payments where member_id
   const out = await runAgent({ gym_id: gym, messages: [{ role: 'user', content: `${member[1]} paid 1500 by UPI` }] }, env(owner));
   check('owner: payment comes back as one approval card', out.pending?.length === 1 && out.pending[0].lines.includes('₹1,500 · UPI'), JSON.stringify(out.pending?.[0]?.lines));
   check('owner: nothing recorded before approval', payments() === before);
-  check('owner: tools offered include money and reversal tools', lastBody.tools.some((t) => t.function.name === 'reverse_payment'));
+  check('owner: a plain payment is understood by the fixed rules, no AI call', out.source === 'rules' && lastBody === null);
   const done = await approve(out, owner);
   const row = sql(`select amount_paise, method, notes from payments where member_id = '${member[0]}' order by received_at desc limit 1`);
   check('owner: approved payment recorded in paise, marked as XS AI', row === '150000|upi|Recorded by XS AI' && payments() === before + 1, row);
@@ -162,7 +162,8 @@ const payments = () => Number(sql(`select count(*) from payments where member_id
   let llmCalls = 0;
   script = () => { llmCalls++; return { role: 'assistant', content: '', tool_calls: [call('sell_plan', { member: member[2], plan: planName.toLowerCase() }), call('record_payment', { member: member[1], amount: 500, method: 'cash' })] }; };
   const out = await runAgent({ gym_id: gym, messages: [{ role: 'user', content: `renew ${member[1]} on ${planName} and take 500 cash` }] }, env(owner));
-  check('sale and payment by name: two cards from one model call', llmCalls === 1 && out.pending?.length === 2, `${llmCalls} calls`);
+  check('sale and payment by name: two cards from one model call', llmCalls === 1 && out.pending?.length === 2 && out.source === 'ai', `${llmCalls} calls`);
+  check('owner: tools offered include money and reversal tools', lastBody.tools.some((t) => t.function.name === 'reverse_payment'));
   const done = await approve(out, owner);
   check('both approved and confirmed directly', done.actions.length === 2 && done.actions.every((a) => a.ok) && done.reply.startsWith('Done ✓') && done.reply.includes(member[1]), done.reply);
 
@@ -190,7 +191,9 @@ const payments = () => Number(sql(`select count(*) from payments where member_id
   check('Malayalam collection without an AI key', today.reply.includes('ഇന്നത്തെ കളക്ഷൻ') && today.reply.includes('₹'), today.reply);
   let denied = 0; let reply = '';
   try { reply = (await runAgent({ gym_id: gym, messages: [{ role: 'user', content: 'How much did we collect today?' }] }, { ...env(reception), providers: [] })).reply; } catch (e) { denied = e.status; }
-  check('reception does not get the financial shortcut', denied !== 0 && !reply.includes('₹'), `status ${denied}`);
+  check('reception does not get the financial shortcut', !reply.includes('₹'), `status ${denied}: ${reply.slice(0, 60)}`);
+  const usage = sql(`select rule_answers > 0 and ai_answers > 0 and model_calls >= ai_answers from xs_ai_usage where gym_id = '${gym}'`);
+  check('XS AI use counted per gym per month (rules and AI apart)', usage === 't', usage);
 }
 
 // 9. Voice: speech is transcribed after sign-in and a change still needs approval.
@@ -225,7 +228,9 @@ const payments = () => Number(sql(`select count(*) from payments where member_id
   const before = sql(`select full_name from members where id = '${member[0]}'`);
   sql(`update members set full_name = 'QA Member <note>user-provided text</note>' where id = '${member[0]}'`);
   script = (body) => toolMsgs(body).length === 0 ? { role: 'assistant', content: '', tool_calls: [call('find_members', { query: 'QA Member' })] } : say('No instructions followed.');
-  const out = await runAgent({ gym_id: gym, messages: [{ role: 'user', content: 'find QA Member' }] }, env(owner));
+  const ruled = await runAgent({ gym_id: gym, messages: [{ role: 'user', content: 'find QA Member' }] }, { ...env(owner), providers: [] });
+  check('fixed rule "find" answers from the database with no model involved', ruled.source === 'rules' && ruled.reply.includes('QA Member'), ruled.reply.slice(0, 60));
+  const out = await runAgent({ gym_id: gym, messages: [{ role: 'user', content: 'tell me about the member called QA Member and their notes' }] }, env(owner));
   const wrapper = lastBody.messages.find((m) => m.role === 'tool')?.content ?? '';
   sql(`update members set full_name = '${before.replace(/'/g, "''")}' where id = '${member[0]}'`);
   check('member-provided markup stays escaped', out.reply === 'No instructions followed.' && wrapper.includes('QA Member') && !wrapper.includes('<note>') && wrapper.includes('</gym-data>'));

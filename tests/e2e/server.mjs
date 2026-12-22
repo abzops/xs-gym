@@ -244,6 +244,15 @@ async function staffLogin(body, claims) {
   }
 }
 
+// XS AI with the fixed command rules only (no AI keys here): the real xs-ai
+// code runs against this local API with the signed-in person's token.
+async function xsAi(req, body, token) {
+  if (req.method === 'GET') return { status: 200, body: { configured: false, voice: false, approval_required: true, providers: [] } };
+  const { runAgent, ApiError } = await import('../../supabase/functions/xs-ai/agent.ts');
+  try { return { status: 200, body: await runAgent(JSON.parse(body || '{}'), { supabaseUrl: `http://localhost:${PORT}`, anonKey: ANON_KEY, userToken: token, providers: [] }) }; }
+  catch (e) { return { status: e instanceof ApiError ? e.status : 500, body: { error: e.message } }; }
+}
+
 await loadSchema();
 http.createServer((req, res) => {
   let body = ''; req.on('data', (c) => (body += c));
@@ -260,6 +269,7 @@ http.createServer((req, res) => {
       else if (url.pathname.startsWith('/rest/v1/')) out = await rest(req, url, body, claims);
       else if (url.pathname.startsWith('/auth/v1/')) out = await auth(req, url, body, claims);
       else if (url.pathname === '/functions/v1/staff-login' && req.method === 'POST') out = await staffLogin(body, claims);
+      else if (url.pathname === '/functions/v1/xs-ai') out = await xsAi(req, body, token);
       else out = { status: 404, body: { message: 'not found' } };
     } catch (e) { out = pgErr(e); }
     log({ t: new Date().toISOString(), ms: Date.now() - t0, method: req.method, path: url.pathname, query: url.search, body: body || undefined, user: claims?.sub ?? null, status: out.status,
