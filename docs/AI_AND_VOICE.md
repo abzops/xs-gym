@@ -39,6 +39,12 @@ looked up by idempotency key. Low-confidence transcripts cannot reach step 2.
   arguments and the reply. Finding a member by phone runs inside our server.
 - Last safety net: anything that looks like a phone number or email is masked in
   the full request body sent to every provider, including the backup provider.
+- Birthday, address, emergency contact and gender are never taken by XS AI tools.
+  When a message is about them, XS AI opens the member's Edit screen without
+  calling any AI model (English and Malayalam).
+- **Voice:** spoken audio is sent to **Sarvam** to turn speech into text. So a
+  phone number or any detail that staff *say aloud* reaches Sarvam. The text that
+  comes back is then filtered like typed text before any AI model sees it.
 - Code: `supabase/functions/_shared/xs-engine/privacy.ts`. Test:
   `src/lib/xsAiPrivacy.test.ts` (runs every read tool on marker data and fails if
   any marker reaches any provider; part of CI).
@@ -69,3 +75,11 @@ choosing. No raw audio retained. Text input always available.
 Phase 6: approved queries correct against DB fixtures; unauthorised tools rejected;
 injection set (malicious notes, crafted names) causes no unconfirmed write.
 Phase 7: blueprint §24 AI and voice checklist complete on target devices.
+
+## Release step for XS AI changes
+
+The live `xs-ai` function's `index.ts` loads `agent.ts` from a pinned GitHub
+commit. A release must update that pin to the new commit (and deploy the
+`_shared/xs-engine` files with it); otherwise the live function keeps running
+the old code even after a deploy. After deploying, check the version and send one
+test message to confirm the new behaviour.
