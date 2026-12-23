@@ -18,11 +18,25 @@ folder unchanged into the other apps; change it here first (XS Standard §4).
    Sarvam failover in XS Gym's `xs-ai`). No AI key set: the help text is shown.
 5. `count('rules' | 'ai')` adds one to that tenant's monthly usage.
 
+## Privacy (default for every app)
+Nothing personal goes to an outside AI company. `privacy.ts` (re-exported by `engine.ts`):
+- **Allow-lists:** each read tool returns only the fields the AI needs (`pick`). Never phone, email,
+  gender, birthday, address, emergency contact, payment reference or free-text notes. Asked for
+  one, open the person's screen in the app instead.
+- **`scrubResult`** on every tool result before it goes to the AI: drops those field names anywhere.
+- **`hideContacts` / `restore`:** phones and emails the person types (history too) become
+  `[phone 1]` / `[email 1]`; put them back in tool arguments and the reply on your server.
+- **`maskBody`** on the exact JSON body sent to every AI provider (backup providers too).
+- **Test:** copy `src/lib/xsAiPrivacy.test.ts` (XS Gym). It runs every read tool on rows full of
+  marker values, captures every provider request and fails if one marker appears. Keep it in CI.
+Rule answers never reach an AI at all.
+
 ## Files
 | File | What it is |
 |---|---|
 | `text.ts` | `normalize`, `has`, `isQuestion`, `minutesIn`, `rupeesIn`, `methodIn`, `phoneIn`, `leftover` |
-| `engine.ts` | `said`, `answer`, types `Rule`, `RuleOutcome`, `EngineDeps`, `Card` |
+| `engine.ts` | `said`, `answer`, types `Rule`, `RuleOutcome`, `EngineDeps`, `Card`; re-exports the privacy filter |
+| `privacy.ts` | `pick`, `scrubResult`, `hideContacts`, `restore`, `maskBody`, `PERSONAL_KEYS` |
 
 ## What each app brings
 | | XS Gym (done) | XS Arena | XS Salon |

@@ -12,6 +12,8 @@
 // The engine knows nothing about members, tables or bookings: apps bring their
 // own rules and tools. See README.md.
 import { MALAYALAM, isQuestion, normalize } from './text.ts';
+// Privacy filter: every app's AI path must use it (see README.md).
+export { PERSONAL_KEYS, hideContacts, maskBody, maskText, pick, restore, scrubResult } from './privacy.ts';
 
 export type Lang = 'en' | 'ml';
 export type Json = Record<string, unknown>;

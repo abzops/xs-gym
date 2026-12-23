@@ -4,6 +4,13 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 Versions follow semantic versioning from the first app release.
 
 ## [Unreleased]
+All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+Versions follow semantic versioning from the first app release.
+
+## [Unreleased]
+
+### Security — XS AI privacy (23 Dec 2026)
+
 
 ### Added — XS AI engine: fixed commands first, AI second (22 Dec 2026)
 
