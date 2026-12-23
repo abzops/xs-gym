@@ -30,8 +30,8 @@ const cases = [
     await payBtn.waitFor();
     const sheet = p.getByRole('dialog');
     const terms = sheet.getByRole('checkbox', { name: /agree to the XS Gym Terms/ });
-    // Approved refund text, the three links, and a Terms box that starts empty: no payment without it.
-    const ok = (await p.getByText('no trial days are lost').count()) === 1 && (await p.getByText(/Provisional price/).count()) === 0
+    // Exact paid period, approved refund text, the three links, and a Terms box that starts empty: no payment without it.
+    const ok = (await sheet.getByTestId('paid-period').count()) === 1 && (await p.getByText(/Provisional price/).count()) === 0
       && (await sheet.getByText(/You had a free trial, so we don't refund if you change your mind/).count()) === 1
       && (await sheet.getByText(/not refundable once a period has started/).count()) === 0
       && (await sheet.getByRole('link', { name: 'Terms' }).count()) === 1 && (await sheet.getByRole('link', { name: 'Refund and Cancellation Policy' }).count()) === 1

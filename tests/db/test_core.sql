@@ -450,9 +450,12 @@ select t.eq((select count(*) from public.members)::int, 0, 'removed staff sees n
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false);
 select public.save_staff(t.id('gymA'), 'desk.a@test.local', 'reception');
 
--- Expired subscription: read-only
+-- Trial ended a minute ago: still works (the extra days after any plan end, Abhinand 24 Dec 2026)
 reset role;
 update public.gym_subscriptions set trial_ends_at = now() - interval '1 minute' where gym_id = t.id('gymA');
+select t.eq(private.can_write(t.id('gymA')), true, 'trial ended a minute ago: extra days, still writes');
+-- Ended longer ago than the extra days: read-only
+update public.gym_subscriptions set trial_ends_at = now() - make_interval(days => (private.saas_settings()).past_due_days + 1) where gym_id = t.id('gymA');
 set role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000a1', false);
 select t.fails($$select public.create_member(t.id('gymA'), 'Late', '9000000005')$$, 'XS402', 'expired trial blocks writes');

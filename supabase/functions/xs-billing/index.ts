@@ -88,11 +88,14 @@ function safeReturnUrl(raw: unknown): URL {
   return u;
 }
 
+/** Largest upgrade-credit change between the pay page and the link (the credit shrinks every second). */
+const MAX_CREDIT_DRIFT_PAISE = 100;
+
 type Prepared = {
   gym_id: string; gym_name: string; gym_phone: string | null; slug: string; user_id: string; email: string | null;
   price_code: string; label: string; months: number; amount_paise: number;
   plan_id?: string; plan_name?: string; plan_version_id?: string; provisional?: boolean; cycle?: 'monthly' | 'annual';
-  kind?: 'new' | 'renewal' | 'upgrade'; list_price_paise?: number; credit_paise?: number;
+  kind?: 'new' | 'renewal' | 'upgrade'; list_price_paise?: number; credit_paise?: number; period_start?: string; period_end?: string; starts_at_payment?: boolean;
 };
 
 async function start(b: Record<string, unknown>, token: string) {
@@ -108,14 +111,8 @@ async function start(b: Record<string, unknown>, token: string) {
     throw new ApiError('XS426: this XS Gym page is out of date. Please refresh the app (close and reopen it), then pay again.', 426);
   }
 
-  // 0. The owner ticked the Terms box for the current version: record who, when and which version.
-  let acceptance: string | null = null;
-  if (tiered) {
-    if (b.terms_version !== LEGAL.version) throw new ApiError('XS428: please read and accept the current Terms and Refund Policy before paying', 400);
-    acceptance = await rest('/rest/v1/rpc/accept_saas_terms', {
-      method: 'POST', token, body: JSON.stringify({ p_gym: gym, p_version: LEGAL.version }),
-    }) as string;
-  }
+  // 0. The owner must have ticked the Terms box for the current version.
+  if (tiered && b.terms_version !== LEGAL.version) throw new ApiError('XS428: please read and accept the current Terms and Refund Policy before paying', 400);
 
   // 1. Permission and price, decided by the database as the owner.
   const p = (tiered
@@ -125,11 +122,39 @@ async function start(b: Record<string, unknown>, token: string) {
     : await rest('/rest/v1/rpc/prepare_saas_payment', {
         method: 'POST', token, body: JSON.stringify({ p_gym: gym, p_price: String(b.price ?? '') }),
       })) as Prepared;
+  // The pay page showed dates and an amount; if a deadline passed while it was open, they may
+  // have changed. The server decides (starts_at_payment): a fixed start must match exactly; a start
+  // "when you pay" must still be "when you pay". An upgrade credit shrinks every second, so up to
+  // Rs 1 of difference is allowed and the owner is charged exactly the amount the page showed.
+  if (tiered && (b.expect_start !== undefined || b.expect_amount !== undefined || b.expect_starts_at_payment !== undefined)) {
+    const atPay = p.starts_at_payment === true;
+    const expectAtPay = b.expect_starts_at_payment === true;
+    const startOk = atPay ? expectAtPay : !expectAtPay && (b.expect_start == null || Date.parse(String(b.expect_start)) === Date.parse(String(p.period_start)));
+    const expect = b.expect_amount == null ? p.amount_paise : Number(b.expect_amount);
+    const drift = expect - p.amount_paise;
+    const amountOk = drift === 0 || (p.kind === 'upgrade' && atPay && Math.abs(drift) <= MAX_CREDIT_DRIFT_PAISE);
+    if (!startOk || !amountOk) {
+      throw new ApiError('XS409: the dates or amount changed since this page opened. Please check them again.', 409);
+    }
+    if (drift !== 0) {   // keep the quoted credit: the link asks for exactly what the page showed
+      p.amount_paise = expect;
+      p.credit_paise = (p.credit_paise ?? 0) - drift;
+    }
+  }
   if (p.provisional && mode === 'live') {
     throw new ApiError('XS503: these prices are not final yet. Payments open once Xelorsoft confirms pricing.', 503);
   }
+  // 2. Dates, amount and Terms all hold: record who accepted, when and which version.
+  let acceptance: string | null = null;
+  if (tiered) {
+    acceptance = await rest('/rest/v1/rpc/accept_saas_terms', {
+      method: 'POST', token, body: JSON.stringify({ p_gym: gym, p_version: LEGAL.version }),
+    }) as string;
+  }
 
-  // 2. Record the attempt (service role; clients cannot insert payments).
+
+
+  // 3. Record the attempt (service role; clients cannot insert payments).
   const [row] = await rest('/rest/v1/saas_payments', {
     method: 'POST', headers: { prefer: 'return=representation' },
     body: JSON.stringify({
@@ -141,7 +166,7 @@ async function start(b: Record<string, unknown>, token: string) {
     }),
   }) as Array<{ id: string }>;
 
-  // 3. Make the payment link. It returns to the app with ?billing=<row id>.
+  // 4. Make the payment link. It returns to the app with ?billing=<row id>.
   ret.searchParams.set('billing', row.id);
   const contact = (p.gym_phone ?? '').replace(/[^\d+]/g, '');
   const period = p.months >= 12 ? '12 months' : `${p.months} month${p.months > 1 ? 's' : ''}`;
@@ -172,14 +197,16 @@ async function start(b: Record<string, unknown>, token: string) {
   return { payment_id: row.id, url, amount_paise: p.amount_paise, kind: p.kind ?? 'legacy', mode };
 }
 
-type Link = { status?: string; amount_paid?: number; payments?: Array<{ payment_id: string; status: string; amount: number }> | null };
+type Link = { status?: string; amount_paid?: number; payments?: Array<{ payment_id: string; status: string; amount: number; created_at?: number }> | null };
 
 /** Applies a link Razorpay says is paid. Amount comes from Razorpay, not the browser. */
 async function applyIfPaid(linkId: string, link: Link) {
   const pays = link.payments ?? [];
   const pay = pays.find((x) => x.status === 'captured') ?? pays[0];
   return await rest('/rest/v1/rpc/apply_saas_payment', {
-    method: 'POST', body: JSON.stringify({ p_link_id: linkId, p_payment_id: pay?.payment_id ?? null, p_amount_paise: Number(link.amount_paid) }),
+    // Razorpay's payment time counts (the database re-checks it), not the time of this check.
+    method: 'POST', body: JSON.stringify({ p_link_id: linkId, p_payment_id: pay?.payment_id ?? null, p_amount_paise: Number(link.amount_paid),
+      p_paid_at: typeof pay?.created_at === 'number' ? new Date(pay.created_at * 1000).toISOString() : null }),
   }) as { paid_until: string; invoice?: string; grants_access?: boolean };
 }
 

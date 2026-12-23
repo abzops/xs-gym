@@ -7,6 +7,13 @@ Versions follow semantic versioning from the first app release.
 ## Unreleased — payment text (feat/legal-payment-text)
 - Contact phones are one list: +91 79947 27876 (Abhinand) and +91 95269 36920 (Shiva), approved by Abhinand on 24 Dec 2026. Shown on the Terms, the Refund policy and the receipt. No address.
 - xs-billing refuses an old app build that sends only `price` (no plan, no Terms tick) with "please refresh the app" (XS426).
+## Unreleased — plan-end rule (feat/trial-end-notice)
+- Same rule for every gym: when a trial or paid plan ends, 2 extra days of normal work (one setting, `past_due_days`, now 2), then view-only. The last day ends 23:59 India time.
+- Before the end: banner "Your plan / free trial ends in 2 days", "tomorrow", "today" with Pay for the owner. After the end: popup once a day (English and Malayalam) and a banner; staff see "Please tell the owner".
+- The extra days are not free: paid before or during them, the new period starts at the old end; paid after view-only began, at the payment time.
+- The payment time is Razorpay's (`paid_at`); when it reached us is `confirmed_at`. A late confirmation is worked out as if on time.
+- The pay page shows the exact start, end and amount from the same database function that applies the payment; the server refuses a link if they changed while the page was open.
+- Shared, wordless banner and popup in `src/components/end-notice/` for Salon and Arena to copy.
 
 ## [Unreleased]
 
@@ -49,6 +56,11 @@ Versions follow semantic versioning from the first app release.
   margins, customers, prices, settings, cost model, audit, CSV).
 - Every existing gym grandfathered as a complimentary pilot. Reversible migration with a
   tested rollback. See docs/BILLING.md.
+### Fixed — sheets on phones (23 Dec 2026, from XS Arena via XS Salon)
+
+- The phone Back gesture closes the open sheet instead of leaving the page; closing a sheet with X leaves no extra history step.
+- A sheet keeps the keyboard and the field being typed in when the page behind it refreshes.
+- A tap that lands on the backdrop in the first moment after opening no longer closes the sheet.
 
 ### Fixed — Razorpay test mode can no longer give a real gym paid time (19 Nov 2026)
 

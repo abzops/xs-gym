@@ -1,0 +1,26 @@
+/* Plan-end notice (shared: Gym now; Salon and Arena can copy this folder): popup on the first opening each day, banner in the page flow. */
+.end-overlay { position: fixed; inset: 0; z-index: 55; display: flex; align-items: center; justify-content: center;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom)); }
+.end-backdrop { position: absolute; inset: 0; background: rgb(15 15 17 / 46%); animation: fade 200ms ease-out both; }
+.end-dialog { position: relative; width: 100%; max-width: 480px; max-height: calc(100dvh - 32px); overflow: auto; overscroll-behavior: contain;
+  background: var(--paper); color: var(--ink); border-radius: var(--r-xl); padding: 22px 20px 18px; box-shadow: 0 20px 50px rgb(0 0 0 / 25%);
+  animation: dialog-in 220ms var(--ease-out) both; }
+.end-dialog h2 { font-size: 1.375rem; line-height: 1.3; margin: 0 0 8px; overflow-wrap: anywhere; }
+.end-dialog p { font-size: 1.125rem; line-height: 1.5; margin: 0 0 8px; overflow-wrap: anywhere; }
+.end-dialog p.strong { font-weight: 600; }
+.end-dialog section + section { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--hair, rgb(0 0 0 / 10%)); }
+.end-dialog section[lang="ml"] h2 { font-size: 1.25rem; }
+.end-dialog section[lang="ml"] p { font-size: 1.0625rem; line-height: 1.6; }
+.end-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 18px; position: sticky; bottom: -18px;
+  background: var(--paper); padding: 8px 0 0; }
+.end-actions .btn { width: 100%; min-height: 52px; font-size: 1.125rem; white-space: normal; text-align: center; justify-content: center; }
+@media (min-width: 720px) { .end-dialog { padding: 28px 28px 24px; } }
+
+.end-banner { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 8px 8px 8px 14px; border-radius: var(--r); background: var(--warn-bg); color: var(--warn); font-size: var(--t-base); font-weight: 600; }
+.end-banner.bad { background: var(--bad-bg); color: var(--bad); }
+.end-banner-text { min-width: 0; overflow-wrap: anywhere; }
+.end-banner-hint { font-weight: 500; font-size: var(--t-sm); }
+.end-banner-pay { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 6px 16px; border-radius: 999px;
+  background: var(--primary); color: var(--on-primary); text-decoration: none; font-weight: 600; }
+.end-banner.info { background: var(--info-bg); color: var(--info); }

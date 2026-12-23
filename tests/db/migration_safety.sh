@@ -149,4 +149,22 @@ rollback_later
 apply_later
 [ "$(q "$SNAP")" = "$before_snap" ] && ok "re-upgrade: rows unchanged" || fail "re-upgrade changed rows"
 [ "$(q "$ACCESS")" = "$before_access" ] && ok "re-upgrade: same access as before" || fail "re-upgrade access: $(q "$ACCESS")"
+
+# --- later migrations (all applied above): each one's undo and re-apply, newest first -----
+for (( i=${#LATER[@]}-1; i>=0; i-- )); do
+  L="$(basename "${LATER[$i]}")"
+  before_l=$(q "$ACCESS")
+  [ -f "$ROOT/supabase/rollback/${L%.sql}.down.sql" ] || fail "$L has no undo script"
+  "${PSQL[@]}" -1 -f "$ROOT/supabase/rollback/${L%.sql}.down.sql"
+  [ "$(q "$SNAP")" = "$before_snap" ] && ok "$L undo: rows unchanged" || fail "$L undo changed rows"
+  [ "$(q "$ACCESS")" = "$before_l" ] && ok "$L undo: every gym keeps its access" || fail "$L undo access"
+  "${PSQL[@]}" -1 -f "$ROOT/supabase/migrations/$L"
+  [ "$(q "$SNAP")" = "$before_snap" ] && ok "$L re-applied: rows unchanged" || fail "$L re-apply changed rows"
+  [ "$(q "$ACCESS")" = "$before_l" ] && ok "$L re-applied: same access" || fail "$L re-apply access"
+done
+if printf '%s\n' "${LATER[@]}" | grep -q end_days; then
+  [ "$(q "select private.can_write((select v from public.zz_ids where k = 'gym104'))")" = "f" ] \
+    && ok "end_days: a trial that ended before the release gets no new days" || fail "ended trial got new days"
+  [ "$(q "select past_due_days from public.saas_billing_settings")" = "2" ] && ok "end_days: one setting = 2" || fail "setting"
+fi
 echo 'MIGRATION SAFETY PASSED'

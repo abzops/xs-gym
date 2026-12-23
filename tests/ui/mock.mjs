@@ -56,7 +56,9 @@ export const ENTITLEMENTS = {
     current_period_start: '2026-10-03T00:00:00Z', current_period_end: '2026-11-03T00:00:00Z', grace_ends_at: '2026-11-13T00:00:00Z' }),
   pilot: ent({ state: 'ACTIVE', effective_state: 'ACTIVE', plan_id: 'pilot', plan_name: 'Pilot', provisional: false, complimentary_until: 'infinity', is_pilot: true, limits: { members: null, staff: null, branches: 1 } }),
 };
-export const state = { entitlements: ENTITLEMENTS.trial, admin: null };
+export const state = { entitlements: ENTITLEMENTS.trial, admin: null, staff: false };
+// Reception login: no Subscription, staff or money reports.
+const STAFF_HIDDEN = new Set(['billing.manage', 'staff.manage', 'staff.read', 'gym.settings', 'audit.read', 'reports.financial']);
 // doc_type tax_invoice on purpose: the app must still show a plain payment receipt (not GST registered).
 const invoice = { id: 'inv1', gym_id: gym.id, payment_id: 'sp1', saas_payments: { payment_id: 'pay_TEST123' }, number: 'TEST/2026-27/0003', doc_type: 'tax_invoice', mode: 'test', issued_at: '2026-11-01T06:00:00Z',
   supplier: { name: 'Xelorsoft', email: 'support@xelorsoft.com', state_code: '32', gst_status: 'unconfirmed' }, customer: { name: 'Iron Temple Kozhikode', phone: '+919876500001', gym: gym.name },
@@ -74,6 +76,7 @@ const metrics = { mrr_paise: 99900, arr_paise: 1198800, paying_customers: 1, arp
 function billingBody(p, u) {
   if (p.includes('/rpc/gym_entitlements')) return state.entitlements;
   if (p.includes('/rpc/public_pricing')) return pricing;
+  if (p.includes('/rpc/prepare_saas_checkout') && state.quote) return state.quote;
   if (p.includes('/rpc/prepare_saas_checkout')) return { plan_id: 'growth', plan_name: 'Growth', cycle: 'monthly', months: 1, kind: 'new', provisional: false, list_price_paise: 99900,
     credit_paise: 0, amount_paise: 99900, tax_paise: 0, period_start: new Date(Date.now() + 10 * 864e5).toISOString(), period_end: new Date(Date.now() + 41 * 864e5).toISOString(), gst_status: 'unconfirmed', prices_include_gst: true };
   if (p.endsWith('/saas_payments')) return [{ id: 'sp2', price_code: 'monthly', months: 1, amount_paise: 99900, credit_paise: 0, refunded_paise: 0, status: 'expired', mode: 'test', kind: 'new',
@@ -110,12 +113,12 @@ export function body(url) {
   if (p.includes('/rpc/daily_report')) return Array.from({ length: 5 }, (_, i) => ({ day: `2026-11-0${5 - i}`, collections_paise: 1850000 - i * 100000,
     reversals_paise: i === 2 ? 100000 : 0, cash_paise: 1000000, upi_paise: 750000 - i * 100000, other_paise: 100000, expenses_paise: 50000, new_members: 1 }));
   if (p.endsWith('/gym_staff')) return u.searchParams.has('gym_id')
-    ? (u.searchParams.get('select') === 'role' ? { role: 'owner' } : [{ id: 's1', gym_id: gym.id, user_id: userId, role: 'owner', status: 'active', display_name: 'Jazeel', email: 'owner@example.com' },
+    ? (u.searchParams.get('select') === 'role' ? { role: state.staff ? 'reception' : 'owner' } : [{ id: 's1', gym_id: gym.id, user_id: userId, role: 'owner', status: 'active', display_name: 'Jazeel', email: 'owner@example.com' },
         { id: 's2', gym_id: gym.id, user_id: 'x', role: 'reception', status: 'active', display_name: 'Desk', email: 'desk@example.com' }])
     : [{ role: 'owner', status: 'active', gyms: { id: gym.id, name: gym.name, slug: gym.slug } }];
   if (p.endsWith('/gyms')) return gym;
   if (p.endsWith('/gym_subscriptions')) return { gym_id: gym.id, plan: 'max', status: 'trial', trial_started_at: '2026-11-01T00:00:00Z', trial_ends_at: '2026-12-01T00:00:00Z', paid_until: null };
-  if (p.endsWith('/role_permissions')) return perms.map((permission) => ({ permission }));
+  if (p.endsWith('/role_permissions')) return perms.filter((x) => !state.staff || !STAFF_HIDDEN.has(x)).map((permission) => ({ permission }));
   if (p.endsWith('/member_overview')) return u.searchParams.has('id') ? members[0] : members;
   if (p.endsWith('/membership_plans')) return [
     { id: 'p1', gym_id: gym.id, name: 'Monthly', duration_unit: 'month', duration_count: 1, price_paise: 100000, description: null, status: 'active' },
@@ -140,7 +143,8 @@ export function body(url) {
 }
 
 const fakeJwt = (payload) => ['eyJhbGciOiJIUzI1NiJ9', Buffer.from(JSON.stringify(payload)).toString('base64url'), 'sig'].join('.');
-const exp = Math.floor(Date.now() / 1000) + 3600;
+// Far ahead, so a test that sets a wrong phone clock still has a valid session.
+const exp = Math.floor(Date.now() / 1000) + 10 * 365 * 86400;
 export const session = { access_token: fakeJwt({ sub: userId, exp, role: 'authenticated' }), refresh_token: 'r', token_type: 'bearer', expires_in: 3600, expires_at: exp,
   user: { id: userId, email: 'owner@example.com', aud: 'authenticated', role: 'authenticated', app_metadata: {}, user_metadata: {}, created_at: '2026-11-01T00:00:00Z' } };
 

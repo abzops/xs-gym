@@ -16,6 +16,13 @@ export type Entitlements = {
   current_period_start: string | null; current_period_end: string | null; past_due_since: string | null; grace_ends_at: string | null;
   cancel_effective_at: string | null; canceled_at: string | null; pending_plan_id: string | null; pending_cycle: Cycle | null;
   complimentary_until: string | null; is_pilot: boolean; expired_access: 'read_only' | 'billing_only';
+  /** Plan-end notice and server dates. Older servers leave these out. */
+  extra_days?: number; end_notice?: EndNotice | null; server_now?: string; today_ist?: string;
+};
+/** What the plan-end banner and popup show (from the server, same rule for every gym). */
+export type EndNotice = {
+  kind: 'trial' | 'plan'; stage: 'ending' | 'pay_by' | 'last_day' | 'view_only';
+  ends_at: string; days_left: number | null; pay_by: string; extra_days: number;
 };
 
 export type PublicPlan = {
@@ -63,9 +70,12 @@ export const loadEntitlements = (gymId: string) => rpc<Entitlements | null>('gym
 export const loadPricing = () => rpc<Pricing>('public_pricing', {});
 
 /** Makes a Razorpay payment link for a plan; the caller sends the browser to `url`. */
-export const startCheckout = (gymId: string, plan: string, cycle: Cycle, returnUrl: string, termsVersion: string) =>
+export const startCheckout = (gymId: string, plan: string, cycle: Cycle, returnUrl: string, termsVersion: string,
+  expect?: { start: string; amount_paise: number; starts_at_payment?: boolean }) =>
   call<{ payment_id: string; url: string; amount_paise: number; kind: string; mode: 'test' | 'live' }>(
-    { action: 'start', gym_id: gymId, plan, cycle, return_url: returnUrl, terms_version: termsVersion });
+    { action: 'start', gym_id: gymId, plan, cycle, return_url: returnUrl, terms_version: termsVersion,
+      // The server refuses if a deadline passed and these changed (the page then refreshes them).
+      ...(expect ? { expect_start: expect.start, expect_amount: expect.amount_paise, expect_starts_at_payment: !!expect.starts_at_payment } : {}) });
 
 /** Asks the server to confirm with Razorpay; applies the payment if it is paid. */
 export const checkSubscriptionPayment = (gymId: string, paymentId: string) =>
@@ -76,6 +86,8 @@ export type CheckoutQuote = {
   plan_id: string; plan_name: string; cycle: Cycle; months: number; kind: 'new' | 'renewal' | 'upgrade'; provisional: boolean;
   list_price_paise: number; credit_paise: number; amount_paise: number; tax_paise: number; period_start: string; period_end: string;
   gst_status: string; prices_include_gst: boolean;
+  /** The period starts when the money arrives (shown as 'starts when you pay'). */
+  starts_at_payment?: boolean;
 };
 export const quoteCheckout = (gymId: string, plan: string, cycle: Cycle) =>
   rpc<CheckoutQuote>('prepare_saas_checkout', { p_gym: gymId, p_plan: plan, p_cycle: cycle });

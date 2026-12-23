@@ -250,6 +250,13 @@ export function BillingPage() {
   );
 }
 
+/** Exact time in India time; a period that starts at 23:59:59 is shown from the next minute. */
+function whenIST(iso: string, edge: 'start' | 'end') {
+  const t = Date.parse(iso) + (edge === 'start' ? 1000 : -1000);
+  const f = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+  return f.format(new Date(Math.floor(t / 60000) * 60000)).replace(/\s*(am|pm)$/i, (_, x: string) => ` ${x.toLowerCase()}`);
+}
+
 function CheckoutSheet({ plan, cycle, onClose, onScheduled }: { plan: PublicPlan; cycle: Cycle; onClose: () => void; onScheduled: () => void }) {
   const { gym } = useGym();
   const quote = useQuery({ queryKey: ['saas-quote', gym.id, plan.id, cycle], queryFn: () => quoteCheckout(gym.id, plan.id, cycle), retry: false });
@@ -260,9 +267,13 @@ function CheckoutSheet({ plan, cycle, onClose, onScheduled }: { plan: PublicPlan
     mutationFn: () => {
       const back = new URL(window.location.href);
       back.search = ''; back.hash = '';
-      return startCheckout(gym.id, plan.id, cycle, back.toString(), LEGAL.version);
+      // Terms version ticked, and the dates and amount the page showed: the server checks both.
+      return startCheckout(gym.id, plan.id, cycle, back.toString(), LEGAL.version,
+        quote.data ? { start: quote.data.period_start, amount_paise: quote.data.amount_paise, starts_at_payment: quote.data.starts_at_payment } : undefined);
     },
     onSuccess: ({ url }) => { window.location.assign(url); },
+    // A deadline passed while the page was open: show the new dates before paying.
+    onError: (e) => { if (/changed since/.test(errorMessage(e))) void quote.refetch(); },
   });
   const schedule = useMutation({ mutationFn: () => schedulePlanChange(gym.id, plan.id, cycle), onSuccess: onScheduled });
   const q = quote.data;
@@ -284,10 +295,9 @@ function CheckoutSheet({ plan, cycle, onClose, onScheduled }: { plan: PublicPlan
             <div className="line total"><span>You pay now</span><span>{formatINR(q.amount_paise)}</span></div>
           </div>
           <p className="terms">
-            {q.kind === 'upgrade' ? `${plan.name} starts as soon as the payment is confirmed and runs to ${day(q.period_end)}.`
-              : q.kind === 'renewal' ? `Adds ${q.months >= 12 ? 'a year' : 'a month'}: ${day(q.period_start)} to ${day(q.period_end)}.`
-              : Date.parse(q.period_start) > Date.now() + 60_000 ? `Your plan applies as soon as the payment is confirmed. The paid period runs ${day(q.period_start)} to ${day(q.period_end)}, so no trial days are lost.`
-              : `Runs ${day(q.period_start)} to ${day(q.period_end)}.`}
+            {q.starts_at_payment
+              ? <span data-testid="paid-period">Paid period: <b>starts when you pay</b> and runs {q.months >= 12 ? '12 months' : '1 month'}.</span>
+              : <span data-testid="paid-period">Paid period: <b>{whenIST(q.period_start, 'start')}</b> to <b>{whenIST(q.period_end, 'end')}</b> (India time).</span>}
             {' '}Nothing renews automatically.
           </p>
           <p className="terms refund-short">{LEGAL.refundShort} <a href={legalHref('refunds')} target="_blank" rel="noopener">Full refund policy</a></p>
