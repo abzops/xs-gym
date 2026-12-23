@@ -900,11 +900,12 @@ async function approve(items: ApproveItem[], ctx: Ctx, lang: 'en' | 'ml'): Promi
   return { reply, actions, navigate, changed: [...changed] };
 }
 
-const PERSONAL_WORDS = /\b(birthday|birth ?day|date of birth|dob|born|address|lives at|living at|stays at|emergency contact|emergency number|in an emergency|in case of emergency|gender)\b|ജന്മദിന|ജനന|ജനിച്ച|താമസ|മേൽവിലാസ|പിറന്നാൾ|വിലാസ|അഡ്രസ്സ?|എമർജൻസി|അത്യാവശ്യ|ലിംഗ/iu;
+const PERSONAL_WORDS = /\b(birthdays?|birth ?days?|bday|birth ?date|date[- ]of[- ]birth|d\.?o\.?b\.?|born|address(es)?|adress|lives at|living at|stays at|emergency (contact|number|phone)|in an emergency|in case of emergency|gender|janmadinam|vilasam)(?![a-z])|ജന്മദിന|ജനന|ജനിച്ച|താമസ|മേൽവിലാസ|ബർത്ത്ഡേ|അടിയന്തര|വീട്|പിറന്നാൾ|വിലാസ|അഡ്രസ്സ?|എമർജൻസി|അത്യാവശ്യ|ലിംഗ/iu;
 const NOT_NAME = /\b(change|update|edit|set|add|save|put|correct|fix|what|whats|is|the|of|for|to|his|her|their|my|new|please|pls|show|tell|me|member|members|s|birthday|birth|day|date|dob|born|on|address|emergency|contact|number|gender|male|female|and|in|at|a|an)\b|ജന്മദിനം|ജന്മദിന\S*|ജനന\S*|ജനിച്ച\S*|താമസ\S*|മേൽവിലാസ\S*|പിറന്നാൾ\S*|വിലാസം|വിലാസ\S*|അഡ്രസ്സ?\S*|എമർജൻസി|കോൺടാക്ട്|മാറ്റ\S*|ചേർക്ക\S*|ആക്ക\S*|ന്റെ|മാർച്ച്|ജനുവരി|ഫെബ്രുവരി|ഏപ്രിൽ|മേയ്|ജൂൺ|ജൂലൈ|ഓഗസ്റ്റ്|സെപ്റ്റംബർ|ഒക്ടോബർ|നവംബർ|ഡിസംബർ|യുടെ|എന്താണ്|ഉം|\d+[^\s]*|[,.:;?!'’"()-]/giu;
 
 /** A message about birthday, address, emergency contact or gender: never goes to an AI, now or later as history. */
-export const isPersonalMessage = (text: string) => PERSONAL_WORDS.test(text) && !/\bemail address\b/i.test(text);
+// "email address" is removed first, so it can't hide a home address in the same message.
+export const isPersonalMessage = (text: string) => PERSONAL_WORDS.test(text.replace(/\be-?mail\s+address(es)?\b/gi, ' '));
 
 /** Earlier messages the AI must not see: each personal message, and the reply that followed it. */
 export function withoutPersonalHistory<M extends { role: string; content: string }>(messages: M[]): M[] {

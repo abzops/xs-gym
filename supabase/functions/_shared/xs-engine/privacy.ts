@@ -14,7 +14,9 @@
 
 type Json = Record<string, unknown>;
 
-const SEP = String.raw`[\s.\-()\u00a0]{0,2}`;
+// Between digits: spaces (up to 3), and at most one of - – — _ / , . ( ) — so "98765 - 01234",
+// "98765, 01234", "98765/01234", "98765   01234", "98765—01234" and "98765_01234" are all one number.
+const SEP = String.raw`[\s\u00a0_]{0,3}[-\u2013\u2014_/,.()]?[\s\u00a0_]{0,3}`;
 /** Indian mobile: optional +91 / 0091 / 91 / 0, then 10 digits from 6-9, with spaces, dots, dashes or brackets between digits. */
 const MOBILE = new RegExp(String.raw`(?:(?:\+|00)?\(?91\)?${SEP}|0${SEP})?\(?[6-9](?:${SEP}\d){9}`, 'g');
 /** Indian landline: 0 + area code + number, 10-11 digits in all ("0484 2345678"). */
@@ -31,14 +33,18 @@ export function findPhones(text: string): { start: number; end: number; digits: 
   const t = asciiDigits(text).replace(UUID, (u) => 'x'.repeat(u.length)); // same length: positions stay
   const found: { start: number; end: number; digits: string }[] = [];
   const take = (re: RegExp, ok: (d: string, m: string) => boolean) => {
-    for (const m of t.matchAll(re)) {
-      let start = m.index!, end = start + m[0].length;
-      // whole numbers only: not part of a longer digit run
-      if (/\d/.test(t[start - 1] ?? '') || /\d/.test(t[end] ?? '')) continue;
-      const raw = t.slice(start, end).replace(/[\s.\-]+$/, ''); end = start + raw.length;
+    re.lastIndex = 0;
+    for (let m = re.exec(t); m; m = re.exec(t)) {
+      let start = m.index, end = start + m[0].length;
+      const raw = t.slice(start, end).replace(/[\s\u00a0_.,/\-\u2013\u2014]+$/, ''); end = start + raw.length;
       const d = raw.replace(/\D/g, '');
-      if (!ok(d, raw) || found.some((f) => start < f.end && end > f.start)) continue;
+      // Whole numbers only (not part of a longer digit run), and a real phone shape.
+      // A rejected match is searched again from the next character, so "1500 9876501234" still finds the phone.
+      if (/\d/.test(t[start - 1] ?? '') || /\d/.test(t[end] ?? '') || !ok(d, raw) || found.some((f) => start < f.end && end > f.start)) {
+        re.lastIndex = start + 1; continue;
+      }
       found.push({ start, end, digits: d });
+      re.lastIndex = end;
     }
   };
   take(INTL, (d, m) => m.trimStart().startsWith('+') && d.length >= 8 && d.length <= 15);
