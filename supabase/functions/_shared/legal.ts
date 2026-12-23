@@ -115,7 +115,7 @@ Each payment buys one period. We can change prices for later periods, but never 
 A bigger plan starts at once, and we take off the value of your unused days. A smaller plan starts when your paid period ends.
 
 ## 8. When a period ends
-You get a few extra days to pay. The app shows the last date. After that, you can see and download your data but not change it.
+You get 3 extra days to pay, with everything working. The app shows the last date. After that, you can see and download your data but not change it.
 
 ## 9. Refunds
 Our Refund and Cancellation Policy is part of these Terms.
