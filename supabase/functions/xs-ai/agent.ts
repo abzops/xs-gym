@@ -256,6 +256,8 @@ const MEMBER_PARAMS = {
   member_id: { type: 'string', description: 'id from an earlier lookup (optional)' },
 };
 const UPDATE_FIELDS = ['full_name', 'phone', 'email', 'gender', 'date_of_birth', 'address', 'emergency_contact', 'join_date'] as const;
+/** Never set through XS AI: these are typed on the member screen, so they never reach an AI provider. */
+const PERSONAL_FIELDS = ['gender', 'date_of_birth', 'address', 'emergency_contact'];
 const FIELD_LABEL: Record<string, string> = { full_name: 'Name', phone: 'Phone', email: 'Email', gender: 'Gender', date_of_birth: 'Birthday', address: 'Address', emergency_contact: 'Emergency contact', join_date: 'Joining date' };
 
 // ---------- read tools ----------
@@ -418,14 +420,12 @@ const WRITE_TOOLS: WriteTool[] = [
     } },
 
   { name: 'add_member', perm: 'members.write', write: true,
-    description: 'Add a new member. phone must have 10 digits.',
-    parameters: { type: 'object', properties: { full_name: { type: 'string', description: 'in English letters' }, phone: { type: 'string' }, email: { type: 'string' }, gender: { type: 'string', enum: ['male', 'female', 'other'] }, join_date: { type: 'string', description: 'YYYY-MM-DD; default today' } }, required: ['full_name', 'phone'] },
+    description: 'Add a new member. phone must have 10 digits. Gender, birthday, address and emergency contact are added later on the member screen, never through you.',
+    parameters: { type: 'object', properties: { full_name: { type: 'string', description: 'in English letters' }, phone: { type: 'string' }, email: { type: 'string' }, join_date: { type: 'string', description: 'YYYY-MM-DD; default today' } }, required: ['full_name', 'phone'] },
     prepare: async (a) => {
       const name = str(a.full_name, 120); need(name.length >= 2, 'full name is required');
       const phone = phone10(a.phone); const join = optDate(a.join_date, 'join_date');
-      const gender = given(a.gender) ? str(a.gender).toLowerCase() : null;
-      need(!gender || ['male', 'female', 'other'].includes(gender), 'gender must be male, female or other');
-      return { args: { full_name: name, phone, email: str(a.email, 120) || null, gender, join_date: join },
+      return { args: { full_name: name, phone, email: str(a.email, 120) || null, gender: null, join_date: join },
         title: 'Add member', titleMl: 'പുതിയ മെമ്പറെ ചേർക്കുക',
         lines: [name, `+91 ${phone}`, ...(str(a.email) ? [str(a.email, 120)] : []), ...(join ? [`Joined ${join}`] : [])] };
     },
@@ -436,13 +436,13 @@ const WRITE_TOOLS: WriteTool[] = [
     } },
 
   { name: 'update_member', perm: 'members.write', write: true,
-    description: "Edit a member's profile: name, phone, email, gender, birthday, address, emergency contact or joining date. Pass only fields that change.",
-    parameters: { type: 'object', properties: { ...MEMBER_PARAMS, full_name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, gender: { type: 'string', enum: ['male', 'female', 'other'] }, date_of_birth: { type: 'string', description: 'YYYY-MM-DD' }, address: { type: 'string' }, emergency_contact: { type: 'string' }, join_date: { type: 'string', description: 'YYYY-MM-DD' } } },
+    description: "Edit a member's name, phone, email or joining date. Pass only fields that change. Gender, birthday, address and emergency contact are changed on the member screen, never through you.",
+    parameters: { type: 'object', properties: { ...MEMBER_PARAMS, full_name: { type: 'string' }, phone: { type: 'string' }, email: { type: 'string' }, join_date: { type: 'string', description: 'YYYY-MM-DD' } } },
     prepare: async (a, c) => {
       const m = await resolveMember(a, c); const r = m.row;
       const next: Json = {}; const lines = [who(m)];
       for (const f of UPDATE_FIELDS) {
-        if (!given(a[f])) continue;
+        if (!given(a[f]) || PERSONAL_FIELDS.includes(f)) continue; // personal details: member screen only
         let v: unknown = str(a[f], f === 'address' ? 300 : 120);
         if (f === 'phone') v = '+91' + phone10(a[f]);
         if (f === 'date_of_birth' || f === 'join_date') v = optDate(a[f], f);
@@ -778,7 +778,7 @@ export async function requestLlmWithFailover(
         method: 'POST',
         headers: { authorization: `Bearer ${p.apiKey}`, 'content-type': 'application/json', ...(p.headers ?? {}) },
         // Last safety net: nothing that looks like a phone number or email leaves for an AI provider.
-        body: maskBody(JSON.stringify({ model: p.model, messages: convo, tools: llmTools, tool_choice: 'auto', temperature: 0.1, max_tokens: 800 })),
+        body: maskBody({ model: p.model, messages: convo, tools: llmTools, tool_choice: 'auto', temperature: 0.1, max_tokens: 800 }),
         signal,
       });
     } catch {
@@ -910,6 +910,23 @@ async function approve(items: ApproveItem[], ctx: Ctx, lang: 'en' | 'ml'): Promi
   return { reply, actions, navigate, changed: [...changed] };
 }
 
+const PERSONAL_WORDS = /\b(birthday|birth ?day|date of birth|dob|address|emergency contact|emergency number|gender)\b|ജന്മദിന|ജനന|പിറന്നാൾ|വിലാസ|അഡ്രസ്സ?|എമർജൻസി|അത്യാവശ്യ|ലിംഗ/iu;
+const NOT_NAME = /\b(change|update|edit|set|add|save|put|correct|fix|what|whats|is|the|of|for|to|his|her|their|my|new|please|pls|show|tell|me|member|members|s|birthday|birth|day|date|dob|born|on|address|emergency|contact|number|gender|male|female|and|in|at|a|an)\b|ജന്മദിനം|ജന്മദിന\S*|ജനന\S*|പിറന്നാൾ\S*|വിലാസം|വിലാസ\S*|അഡ്രസ്സ?\S*|എമർജൻസി|കോൺടാക്ട്|മാറ്റ\S*|ചേർക്ക\S*|ആക്ക\S*|ന്റെ|യുടെ|എന്താണ്|ഉം|\d+[^\s]*|[,.:;?!'’"()-]/giu;
+
+/** Personal details are handled on the member screen only: opens it (edit sheet) without calling the AI. */
+async function personalDetailsReply(text: string, lang: 'en' | 'ml', c: Ctx): Promise<{ reply: string; navigate: string } | null> {
+  if (!PERSONAL_WORDS.test(text) || /\bemail address\b/i.test(text)) return null;
+  const name = text.replace(NOT_NAME, ' ').replace(/\s+/g, ' ').trim();
+  let m: MemberRef | null = null;
+  if (name.length >= 2 && c.perms.has('members.read')) { try { m = await resolveMember({ member: name }, c); } catch { m = null; } }
+  if (m) return { navigate: `members/${m.id}?edit=1`, reply: lang === 'ml'
+    ? `${m.name}-ന്റെ വിവരങ്ങൾ തുറന്നു. ജന്മദിനം, വിലാസം, എമർജൻസി കോൺടാക്ട് എന്നിവ അവിടെ മാറ്റാം; ഇവ XS AI-ക്ക് അയയ്ക്കില്ല.`
+    : `Opened ${m.name}'s details. Change the birthday, address, emergency contact or gender there; XS AI doesn't handle these.` };
+  return { navigate: 'members', reply: lang === 'ml'
+    ? 'മെമ്പറെ തുറന്ന് “Edit member” അമർത്തി ജന്മദിനം, വിലാസം, എമർജൻസി കോൺടാക്ട് മാറ്റാം. ഇവ XS AI-ക്ക് അയയ്ക്കില്ല.'
+    : 'Open the member and tap “Edit member” to change the birthday, address, emergency contact or gender. XS AI doesn\'t handle these.' };
+}
+
 export async function runAgent(req: AgentRequest, env: AgentEnv): Promise<AgentResponse> {
   const f = env.fetch ?? fetch;
   if (!req || typeof req !== 'object' || !isUuid(req.gym_id)) throw new ApiError('gym_id is required', 400);
@@ -942,6 +959,10 @@ export async function runAgent(req: AgentRequest, env: AgentEnv): Promise<AgentR
   if (MALAYALAM.test(last)) lang = 'ml';
   else if (/[a-z]/i.test(last)) lang = 'en';
   const base = { heard, actions: [] as Action[], changed: [] as string[] };
+
+  // Birthday, address, emergency contact or gender: never sent to the AI. Open the member's edit screen instead.
+  const personal = await personalDetailsReply(last, lang, ctx);
+  if (personal) return { ...base, source: 'rules', ...personal };
 
   // XS AI engine: fixed command rules first (no AI cost), the AI model only
   // when no rule understands. Both paths end in the same approval cards.

@@ -26,7 +26,7 @@ Nothing personal goes to an outside AI company. `privacy.ts` (re-exported by `en
 - **`scrubResult`** on every tool result before it goes to the AI: drops those field names anywhere.
 - **`hideContacts` / `restore`:** phones and emails the person types (history too) become
   `[phone 1]` / `[email 1]`; put them back in tool arguments and the reply on your server.
-- **`maskBody`** on the exact JSON body sent to every AI provider (backup providers too).
+- **`maskBody(payload)`** builds the JSON sent to every AI provider (backup providers too), masking each string first.
 - **Test:** copy `src/lib/xsAiPrivacy.test.ts` (XS Gym). It runs every read tool on rows full of
   marker values, captures every provider request and fails if one marker appears. Keep it in CI.
 Rule answers never reach an AI at all.

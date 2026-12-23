@@ -28,12 +28,13 @@ export function MemberDetail() {
   const member = useMember(gym.id, memberId);
   const canMoney = can('payments.read');
   const history = useMemberHistory(gym.id, memberId, canMoney);
-  const [dialog, setDialog] = useState<Dialog>(params.get('sell') === '1' && can('memberships.sell') ? 'sell' : null);
+  // ?sell=1 opens a plan sale; ?edit=1 (from XS AI, for personal details) opens Edit member.
+  const [dialog, setDialog] = useState<Dialog>(params.get('sell') === '1' && can('memberships.sell') ? 'sell' : params.get('edit') === '1' && can('members.write') ? 'edit' : null);
   const base = `/g/${gym.slug}`;
 
   const close = () => {
     setDialog(null);
-    if (params.has('sell')) setParams((p) => { p.delete('sell'); return p; }, { replace: true });
+    if (params.has('sell') || params.has('edit')) setParams((p) => { p.delete('sell'); p.delete('edit'); return p; }, { replace: true });
   };
   const refresh = () => Promise.all([
     qc.invalidateQueries({ queryKey: ['member', gym.id, memberId] }),

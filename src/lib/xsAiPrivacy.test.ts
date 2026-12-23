@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runAgent, type AgentEnv } from '../../supabase/functions/xs-ai/agent';
-import { hideContacts, maskBody, pick, restore, scrubResult } from '../../supabase/functions/_shared/xs-engine/engine';
+import { hideContacts, maskBody, maskText, pick, restore, scrubResult } from '../../supabase/functions/_shared/xs-engine/engine';
 
 // Privacy: every read tool runs on rows filled with marker values. Every request
 // to every AI provider is captured; no marker may appear in any of them.
@@ -134,5 +134,53 @@ describe('XS AI privacy: nothing personal goes to an AI provider', () => {
     await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'hello there friend' }] }, h.env);
     expect(h.sent.join('')).not.toMatch(/9123499999|owner@leak\.test/);
     expect(h.sent.join('')).toContain('Iron Temple [phone hidden] [email hidden]');
+  });
+});
+
+describe('phone formats (review 23 Dec)', () => {
+  it.each([
+    ['(98765) 43210'], ['98765.43210'], ['Anu-9876543210'], ['phone9876543210'], ['0484 2345678'], ['+971501234567'], ['+91 98765-43210'],
+    ['൯൮൭൬൫൪൩൨൧൦'], ['ring\n9876543210'], ['tab\t9876543210'],
+  ])('masks %s', (raw) => {
+    expect(maskText(raw)).toContain('[phone hidden]');
+    expect(maskText(raw).replace(/\D/g, '')).toBe('');
+  });
+  it('leaves amounts, dates, times and ids alone', () => {
+    const keep = '₹1,500 · 150000 · 2026-11-14T10:00:00+05:30 · 14/11/2026 · 33333333-3333-4333-8333-333333333331 · XS-0001 · ₹19,99,990 · 20261114';
+    expect(maskText(keep)).toBe(keep);
+  });
+  it('a phone after a line break in history never reaches the AI, and the JSON stays valid', async () => {
+    const h = harness(() => ({ role: 'assistant', content: 'ok' }));
+    await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'call\n9876543210 and\t(98765) 43210, 0484 2345678, +971501234567, ൯൮൭൬൫൪൩൨൧൦' }, { role: 'assistant', content: 'ok' }, { role: 'user', content: 'thanks, any news' }] }, h.env);
+    for (const b of h.sent) { expect(() => JSON.parse(b)).not.toThrow(); expect(b).not.toMatch(/9876543210|98765|43210|2345678|501234567/); }
+  });
+  it('typed numbers in any format still reach the card on our server', async () => {
+    const h = harness((n) => (n === 1 ? calls([['add_member', { full_name: 'Anu', phone: '[phone 1]' }]]) : { role: 'assistant', content: 'ok' }));
+    const out = await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'please register Anu, (98765) 43210' }] }, h.env);
+    expect(out.pending?.[0].args).toMatchObject({ phone: '9876543210' });
+    expect(h.sent.join('')).not.toMatch(/98765|43210/);
+  });
+});
+
+describe('birthday, address, emergency contact and gender stay on the member screen', () => {
+  it.each([
+    ["Change Rahul's birthday to 1990-01-02", 'en'], ['update Rahul address to MG Road Kochi', 'en'], ['Rahul emergency contact is his father 9123400009', 'en'],
+    ['set Rahul gender to male', 'en'], ['രാഹുലിന്റെ വിലാസം മാറ്റണം', 'ml'], ['Rahul ന്റെ ജന്മദിനം 2 ജനുവരി', 'ml'],
+  ])('%s → member edit screen, no AI call', async (text, lang) => {
+    const h = harness(() => { throw new Error('the AI must not be called'); });
+    const out = await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: text }] }, h.env);
+    expect(h.sent).toHaveLength(0);
+    expect(out.navigate).toBe(`members/${MEMBER.id}?edit=1`);
+    expect(out.reply).toMatch(lang === 'ml' ? /വിവരങ്ങൾ തുറന്നു/ : /Opened Rahul Krishnan's details/);
+  });
+  it('the AI tools cannot take those fields at all', async () => {
+    const h = harness(() => ({ role: 'assistant', content: 'ok' }));
+    await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'what can you change for a member' }] }, h.env);
+    const tools = JSON.parse(h.sent[0]).tools as { function: { name: string; parameters: { properties: Record<string, unknown> } } }[];
+    for (const name of ['add_member', 'update_member']) {
+      const props = Object.keys(tools.find((t) => t.function.name === name)!.function.parameters.properties);
+      expect(props).not.toEqual(expect.arrayContaining(['gender']));
+      for (const f of ['gender', 'date_of_birth', 'address', 'emergency_contact']) expect(props).not.toContain(f);
+    }
   });
 });
