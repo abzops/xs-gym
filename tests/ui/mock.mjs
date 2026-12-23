@@ -37,7 +37,7 @@ export const pricing = {
     ['priority_support', 'Priority WhatsApp support', false, true], ['multi_branch', 'Several branches under one account', false, false], ['auto_whatsapp', 'Automatic WhatsApp reminders', false, false],
   ].map(([key, label, gated, available], i) => ({ key, label, description: null, gated, available, sort: i + 1 })),
   addons: [{ code: 'extra_branch', label: 'Extra branch', description: null, monthly_price_paise: null, status: 'planned' }],
-  terms: { trial_days: 14, gst_status: 'unconfirmed', prices_include_gst: true, gst_rate_bp: 1800, support_email: 'support@xelorsoft.com', grace_days: 10,
+  terms: { trial_days: 14, gst_status: 'unconfirmed', prices_include_gst: true, gst_rate_bp: 1800, support_email: 'support@xelorsoft.com', grace_days: 3,
     payment_terms: 'Plans are prepaid for one month or one year. Nothing renews or is charged automatically.' },
 };
 const ent = (over = {}) => ({ state: 'TRIALING', effective_state: 'TRIALING', access: 'full', can_write: true, plan_id: 'pro', plan_name: 'Pro', plan_version_id: 'v', plan_version: 1,
@@ -87,7 +87,7 @@ function billingBody(p, u) {
   if (p.includes('/rpc/admin_list_plan_versions')) return pricing.plans.map((pl) => ({ id: `v-${pl.id}`, plan_id: pl.id, plan_name: pl.name, is_public: true, version: 1,
     monthly_price_paise: pl.monthly_paise, annual_price_paise: pl.annual_paise, trial_days: 14, features: pl.features, member_limit: pl.member_limit, staff_limit: pl.staff_limit,
     branch_limit: 1, status: 'active', provisional: false, effective_from: null, effective_to: null, notes: null, subscribers: pl.id === 'growth' ? 1 : 0 }));
-  if (p.includes('/rpc/admin_get_settings')) return { role: 'owner', billing: { default_trial_days: 14, trial_plan_id: 'pro', past_due_days: 3, grace_days: 7, expired_access: 'read_only',
+  if (p.includes('/rpc/admin_get_settings')) return { role: 'owner', billing: { default_trial_days: 14, trial_plan_id: 'pro', past_due_days: 3, grace_days: 0, expired_access: 'read_only',
     gst_status: 'unconfirmed', gstin: null, gst_rate_bp: 1800, prices_include_gst: true, legal_name: 'Xelorsoft', supplier_state_code: '32', support_email: 'support@xelorsoft.com',
     invoice_prefix: 'XS', payment_terms: pricing.terms.payment_terms, allow_provisional_checkout: true, test_payments_grant_access: false },
     cost_model: { fixed_infra_monthly_paise: 230000, infra_per_gym_monthly_paise: 2000, ai_cost_per_gym_monthly_paise: { starter: 0, growth: 6000, pro: 12000 }, gateway_fee_bp: 236,

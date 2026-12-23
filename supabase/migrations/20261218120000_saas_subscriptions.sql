@@ -131,7 +131,7 @@ create table public.saas_billing_settings (
   default_trial_days         int  not null default 14 check (default_trial_days between 0 and 90),
   trial_plan_id              text not null default 'pro' references public.saas_plans (id),
   past_due_days              int  not null default 3 check (past_due_days between 0 and 30),
-  grace_days                 int  not null default 7 check (grace_days between 0 and 30),
+  grace_days                 int  not null default 0 check (grace_days between 0 and 30),  -- 3 extra days in total (Abhinand, 23 Dec 2026): past_due_days only
   expired_access             text not null default 'read_only' check (expired_access in ('read_only', 'billing_only')),
   test_payments_grant_access boolean not null default false,  -- true only in test/staging databases
   allow_provisional_checkout boolean not null default true,   -- provisional prices: Razorpay TEST mode only
@@ -146,7 +146,7 @@ create table public.saas_billing_settings (
   support_email              text not null default 'support@xelorsoft.com',
   invoice_prefix             text not null default 'XS' check (invoice_prefix ~ '^[A-Z0-9-]{1,10}$'),
   payment_terms              text not null default
-    'Plans are prepaid for one month or one year. Nothing renews or is charged automatically: you pay for the next period when you choose. There are no setup fees or hidden charges. If a period ends unpaid, you keep full access for a short grace period; after that your data stays safe and readable, and changes resume as soon as you pay. Payments are not refundable once a period has started, except where the law requires.',
+    'Plans are prepaid for one month or one year. Nothing renews or is charged automatically: you pay for the next period when you choose. There are no setup fees or hidden charges. If a period ends unpaid, you keep full access for 3 more days; after that your data stays safe and readable, and changes resume as soon as you pay. Payments are not refundable once a period has started, except where the law requires.',
   updated_at                 timestamptz not null default now(),
   updated_by                 uuid
 );
@@ -1322,7 +1322,9 @@ begin
         q := q + 1;
       end if;
     elsif eff in ('PAST_DUE', 'GRACE_PERIOD') then
-      insert into public.saas_notifications (gym_id, kind, due_on) values (s.gym_id, lower(eff), v_today) on conflict do nothing;
+      insert into public.saas_notifications (gym_id, kind, due_on, payload) values (s.gym_id, lower(eff), v_today,
+        jsonb_build_object('period_end', s.current_period_end, 'access_until', s.current_period_end + make_interval(days => cfg.past_due_days + cfg.grace_days)))
+        on conflict do nothing;
     end if;
   end loop;
   return jsonb_build_object('transitions', n, 'reminders', q);
