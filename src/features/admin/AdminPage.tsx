@@ -354,8 +354,8 @@ function PricingTab({ role }: { role: AdminRole }) {
 const SETTING_FIELDS: Array<{ k: string; label: string; type: 'text' | 'number' | 'bool' | 'select'; options?: string[]; hint?: string }> = [
   { k: 'default_trial_days', label: 'Free trial days', type: 'number' },
   { k: 'trial_plan_id', label: 'Trial uses features of', type: 'select', options: ['pro', 'growth', 'starter'] },
-  { k: 'past_due_days', label: 'Full access after period end (days)', type: 'number' },
-  { k: 'grace_days', label: 'Then grace period (days)', type: 'number' },
+  { k: 'past_due_days', label: 'Extra days with full access after a paid plan ends (3, Abhinand 23 Dec)', type: 'number' },
+  { k: 'grace_days', label: 'More days after that (0 = none; total stays 3)', type: 'number' },
   { k: 'expired_access', label: 'When expired', type: 'select', options: ['read_only', 'billing_only'] },
   { k: 'gst_status', label: 'Xelorsoft GST status', type: 'select', options: ['unconfirmed', 'registered', 'not_registered'], hint: 'Confirm with your CA before going live' },
   { k: 'gstin', label: 'GSTIN', type: 'text' },
