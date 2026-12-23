@@ -27,7 +27,7 @@ const cases = [
     await p.getByText('Choose a plan').waitFor();
     await p.getByRole('button', { name: 'Choose Growth' }).click();
     await p.getByRole('button', { name: /Pay ₹999 with Razorpay/ }).waitFor();
-    const ok = (await p.getByText('no trial days are lost').count()) === 1 && (await p.getByText(/Provisional price/).count()) === 0;
+    const ok = (await p.getByTestId('paid-period').count()) === 1 && (await p.getByText(/Provisional price/).count()) === 0;
     await p.screenshot({ path: `${outDir}/${p.vp}-billing-checkout.png` });
     return ok;
   }],

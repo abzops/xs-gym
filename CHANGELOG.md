@@ -3,6 +3,15 @@
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow semantic versioning from the first app release.
 
+
+## Unreleased — plan-end rule (feat/trial-end-notice)
+- Same rule for every gym: when a trial or paid plan ends, 2 extra days of normal work (one setting, `past_due_days`, now 2), then view-only. The last day ends 23:59 India time.
+- Before the end: banner "Your plan / free trial ends in 2 days", "tomorrow", "today" with Pay for the owner. After the end: popup once a day (English and Malayalam) and a banner; staff see "Please tell the owner".
+- The extra days are not free: paid before or during them, the new period starts at the old end; paid after view-only began, at the payment time.
+- The payment time is Razorpay's (`paid_at`); when it reached us is `confirmed_at`. A late confirmation is worked out as if on time.
+- The pay page shows the exact start, end and amount from the same database function that applies the payment; the server refuses a link if they changed while the page was open.
+- Shared, wordless banner and popup in `src/components/end-notice/` for Salon and Arena to copy.
+
 ## [Unreleased]
 
 ### Changed — three plans approved for sale (18 Dec 2026)

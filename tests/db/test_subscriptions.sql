@@ -315,20 +315,18 @@ select t.eq((public.admin_commercial_metrics()->>'arr_paise')::int, 500000, 'met
 select t.eq((public.admin_overview()->>'test_payments_this_month')::int >= 2, true, 'overview: test payments counted separately');
 reset role;
 
--- ================================================================ expiry path: 3 extra days after a paid plan, then EXPIRED, data kept
-select t.eq((select past_due_days + grace_days from public.saas_billing_settings), 3, 'after a paid plan ends: 3 extra days in total');
+-- ================================================================ expiry path: extra days after a paid plan (one setting), then EXPIRED, data kept
+select t.eq((select past_due_days + grace_days from public.saas_billing_settings), 2, 'after any plan ends: 2 extra days in total (one setting)');
 update public.gym_subscriptions set current_period_start = now() - interval '32 days', current_period_end = now() - interval '1 day' where gym_id = t.id('gymG');
 select t.eq(private.saas_effective_state(t.sub(t.id('gymG'))), 'PAST_DUE', 'period ended: past due');
 select t.eq(private.can_write(t.id('gymG')), true, 'past due: still full access');
-update public.gym_subscriptions set current_period_end = now() - interval '2 days 23 hours' where gym_id = t.id('gymG');
-select t.eq(private.can_write(t.id('gymG')), true, 'day 3: still full access');
 set role service_role;
 select public.billing_tick();
 reset role;
-select t.eq((select (payload->>'access_until')::timestamptz = (t.sub(t.id('gymG'))).current_period_end + interval '3 days' from public.saas_notifications
-  where gym_id = t.id('gymG') and kind = 'past_due' order by due_on desc limit 1), true, 'past-due reminder says the last day (3 days after the end)');
+select t.eq((select (payload->>'access_until')::timestamptz = private.saas_extra_until((t.sub(t.id('gymG'))).current_period_end) from public.saas_notifications
+  where gym_id = t.id('gymG') and kind = 'past_due' order by due_on desc limit 1), true, 'past-due reminder says the end of the last extra day');
 update public.gym_subscriptions set current_period_end = now() - interval '3 days 1 hour' where gym_id = t.id('gymG');
-select t.eq(private.saas_effective_state(t.sub(t.id('gymG'))), 'EXPIRED', 'after 3 extra days: expired (no 7-day grace)');
+select t.eq(private.saas_effective_state(t.sub(t.id('gymG'))), 'EXPIRED', 'after the extra days: expired');
 set role service_role;
 select t.eq((public.billing_tick()->>'transitions')::int >= 1, true, 'tick records transitions');
 reset role;

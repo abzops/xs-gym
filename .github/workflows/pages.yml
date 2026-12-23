@@ -62,6 +62,7 @@ jobs:
           node tests/ui/floating-ai.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/"
           mkdir -p /tmp/xs-ai-screens/billing
           node tests/ui/billing.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/billing
+          for size in phone tablet laptop; do ONLY=$size node tests/ui/end-notice.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/end-notice; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

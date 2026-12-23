@@ -3,7 +3,7 @@ import {
 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
-import { NavLink, Outlet, useLocation } from 'react-router';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { AppearanceButton, AppearanceControl } from '../components/Appearance';
 import { Logo, Notice, Sheet } from '../components/ui';
 import { daysBetween, formatDate, todayInGym } from '../lib/dates';
@@ -15,6 +15,8 @@ import { ROLE_LABEL } from '../lib/types';
 import '../features/ai/entry.css';
 import { FloatingXsAi } from '../features/ai/FloatingXsAi';
 import { useGym } from './gym';
+import { EndNoticeBanner, EndNoticePopup } from '../components/end-notice/EndNotice';
+import { bannerWords, popupWords } from '../features/billing/endNoticeWords';
 import { ProfileButton } from '../features/settings/Profile';
 
 const XsAiPanel = lazy(() => import('../features/ai/XsAi').then((m) => ({ default: m.XsAiPanel })));
@@ -63,12 +65,17 @@ export function Shell() {
   const base = `/g/${gym.slug}`;
   const link = (n: NavItem) => (n.to ? `${base}/${n.to}` : base);
   const onOverflowRoute = overflow.some((n) => location.pathname.startsWith(link(n)));
-  const trialEnds = ent ? (ent.effective_state === 'TRIALING' ? ent.trial_ends_at : null)
+  const notice = ent?.end_notice ?? null;
+  const navigate = useNavigate();
+  const trialEnds = ent ? (ent.effective_state === 'TRIALING' && (!notice || notice.stage === 'ending') ? ent.trial_ends_at : null)
     : subscription?.status === 'trial' ? subscription.trial_ends_at : null;
-  const trialDays = trialEnds ? Math.max(0, daysBetween(todayInGym(gym.timezone), trialEnds.slice(0, 10))) : null;
+  // Server date when it sends one, so a wrong phone clock does not change the count.
+  const trialDays = trialEnds ? Math.max(0, daysBetween(ent?.today_ist ?? todayInGym(gym.timezone), trialEnds.slice(0, 10))) : null;
   const billingLink = can('billing.manage') ? <> <NavLink to={`${base}/billing`}><b>{canWrite ? 'See plans' : 'Renew now'}</b></NavLink></> : null;
   const day = (iso: string | null | undefined) => (iso ? formatDate(iso.slice(0, 10)) : '');
-  const banner = !canWrite
+  const banner = notice
+    ? <EndNoticeBanner words={bannerWords(notice, can('billing.manage') ? `${base}/billing` : null)} />
+    : !canWrite
     ? <Notice tone="warn">Subscription ended. You can view and export, but changes are paused.{can('billing.manage') ? billingLink : ' Ask the gym owner to renew.'}</Notice>
     : ent && !isComplimentary(ent) && (ent.effective_state === 'PAST_DUE' || ent.effective_state === 'GRACE_PERIOD')
       ? <Notice tone="warn">Your XS Gym period ended on {day(ent.current_period_end)}. Everything keeps working until {day(ent.grace_ends_at)}.{billingLink}</Notice>
@@ -168,6 +175,11 @@ export function Shell() {
 
       {!ai && has('xs_ai') && <FloatingXsAi gymId={gym.id} onOpen={openAi} />}
       {ai && <Suspense fallback={null}><XsAiPanel onClose={() => setAi(false)} /></Suspense>}
+
+      {notice && (
+        <EndNoticePopup show={notice.stage === 'pay_by' || notice.stage === 'last_day'} seenKey={`xs-end-notice:${gym.id}`} day={ent?.today_ist}
+          words={popupWords(notice, can('billing.manage'))} onPrimary={() => navigate(`${base}/billing`)} />
+      )}
 
       {more && (
         <Sheet title="More" onClose={() => setMore(false)}>

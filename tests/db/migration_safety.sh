@@ -152,8 +152,9 @@ for L in "${LATER[@]}"; do
   "${PSQL[@]}" -1 -f "$ROOT/supabase/migrations/$L"
   [ "$(q "$ACCESS")" = "$before_l" ] && ok "$L re-applied: same access" || fail "$L re-apply access"
 done
-if printf '%s\n' "${LATER[@]}" | grep -q trial_pay_by; then
-  [ "$(q "select count(*) from public.gym_subscriptions where trial_pay_by is not null")" = "0" ] \
-    && ok "trial_pay_by: empty for every existing gym" || fail "trial_pay_by set for some gym"
+if printf '%s\n' "${LATER[@]}" | grep -q end_days; then
+  [ "$(q "select private.can_write((select v from public.zz_ids where k = 'gym104'))")" = "f" ] \
+    && ok "end_days: a trial that ended before the release gets no new days" || fail "ended trial got new days"
+  [ "$(q "select past_due_days from public.saas_billing_settings")" = "2" ] && ok "end_days: one setting = 2" || fail "setting"
 fi
 echo 'MIGRATION SAFETY PASSED'

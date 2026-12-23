@@ -91,7 +91,7 @@ type Prepared = {
   gym_id: string; gym_name: string; gym_phone: string | null; slug: string; user_id: string; email: string | null;
   price_code: string; label: string; months: number; amount_paise: number;
   plan_id?: string; plan_name?: string; plan_version_id?: string; provisional?: boolean; cycle?: 'monthly' | 'annual';
-  kind?: 'new' | 'renewal' | 'upgrade'; list_price_paise?: number; credit_paise?: number;
+  kind?: 'new' | 'renewal' | 'upgrade'; list_price_paise?: number; credit_paise?: number; period_start?: string; period_end?: string;
 };
 
 async function start(b: Record<string, unknown>, token: string) {
@@ -109,6 +109,14 @@ async function start(b: Record<string, unknown>, token: string) {
     : await rest('/rest/v1/rpc/prepare_saas_payment', {
         method: 'POST', token, body: JSON.stringify({ p_gym: gym, p_price: String(b.price ?? '') }),
       })) as Prepared;
+  // The pay page showed dates and an amount; if a deadline passed while it was open, they may
+  // have changed. Refuse, so the owner sees the new ones before paying.
+  if (tiered && (b.expect_start !== undefined || b.expect_amount !== undefined)) {
+    const same = (x: unknown, y: unknown) => x == null || Date.parse(String(x)) === Date.parse(String(y));
+    if (!same(b.expect_start, p.period_start) || (b.expect_amount != null && Number(b.expect_amount) !== p.amount_paise)) {
+      throw new ApiError('XS409: the dates or amount changed since this page opened. Please check them again.', 409);
+    }
+  }
   if (p.provisional && mode === 'live') {
     throw new ApiError('XS503: these prices are not final yet. Payments open once Xelorsoft confirms pricing.', 503);
   }
@@ -156,14 +164,16 @@ async function start(b: Record<string, unknown>, token: string) {
   return { payment_id: row.id, url, amount_paise: p.amount_paise, kind: p.kind ?? 'legacy', mode };
 }
 
-type Link = { status?: string; amount_paid?: number; payments?: Array<{ payment_id: string; status: string; amount: number }> | null };
+type Link = { status?: string; amount_paid?: number; payments?: Array<{ payment_id: string; status: string; amount: number; created_at?: number }> | null };
 
 /** Applies a link Razorpay says is paid. Amount comes from Razorpay, not the browser. */
 async function applyIfPaid(linkId: string, link: Link) {
   const pays = link.payments ?? [];
   const pay = pays.find((x) => x.status === 'captured') ?? pays[0];
   return await rest('/rest/v1/rpc/apply_saas_payment', {
-    method: 'POST', body: JSON.stringify({ p_link_id: linkId, p_payment_id: pay?.payment_id ?? null, p_amount_paise: Number(link.amount_paid) }),
+    // Razorpay's payment time counts (the database re-checks it), not the time of this check.
+    method: 'POST', body: JSON.stringify({ p_link_id: linkId, p_payment_id: pay?.payment_id ?? null, p_amount_paise: Number(link.amount_paid),
+      p_paid_at: typeof pay?.created_at === 'number' ? new Date(pay.created_at * 1000).toISOString() : null }),
   }) as { paid_until: string; invoice?: string; grants_access?: boolean };
 }
 
