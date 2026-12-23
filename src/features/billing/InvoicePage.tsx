@@ -45,7 +45,8 @@ export function InvoicePage() {
           <div>
             <b>From</b>
             {LEGAL.seller.name}<br />
-            {LEGAL.seller.email}{LEGAL.seller.phone ? ` · ${LEGAL.seller.phone}` : ''}
+            {LEGAL.seller.email}
+            {LEGAL.seller.phones.map((p) => <span key={p.number}><br />{p.number} ({p.name})</span>)}
           </div>
           <div>
             <b>Received from</b>

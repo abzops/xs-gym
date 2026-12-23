@@ -19,11 +19,14 @@ describe('legal wording (one file)', () => {
   });
 });
 
-describe('no address, phone hidden while empty (Abhinand, 23 Dec)', () => {
+describe('no address; contact phones from one list (Abhinand, 23–24 Dec)', () => {
   it('no address anywhere', () => expect(JSON.stringify(LEGAL)).not.toMatch(/address\]|Address:/));
-  it('empty phone: no phone line and not a release blocker', () => {
-    expect(LEGAL.seller.phone).toBe('');
-    expect(JSON.stringify(LEGAL)).not.toMatch(/Phone:|\[phone\]/);
+  it('two contact phones, from one list, on the legal pages', () => {
+    expect(LEGAL.seller.phones.map((p) => p.number)).toEqual(['+91 79947 27876', '+91 95269 36920']);
+    const flat = (t: string) => t.replace(/\u00a0/g, ' ');
+    expect(flat(LEGAL.terms)).toContain('Phone: +91 79947 27876 (Abhinand), +91 95269 36920 (Shiva).');
+    expect(flat(LEGAL.refundPolicy)).toContain('+91 79947 27876 (Abhinand), +91 95269 36920 (Shiva)');
+    expect(JSON.stringify(LEGAL)).not.toMatch(/\[phone\]/);
     expect(legalBlockers().join(' ')).not.toMatch(/phone/i);
   });
   it('policy date and version must be set before a release', () => {

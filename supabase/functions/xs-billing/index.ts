@@ -102,6 +102,12 @@ async function start(b: Record<string, unknown>, token: string) {
   const mode = razorpayAuth().mode;
   const tiered = typeof b.plan === 'string';
 
+  // An older app build sends only `price`, with no plan and no Terms tick: refuse it, so nobody can
+  // pay without accepting the current Terms and Refund Policy.
+  if (!tiered) {
+    throw new ApiError('XS426: this XS Gym page is out of date. Please refresh the app (close and reopen it), then pay again.', 426);
+  }
+
   // 0. The owner ticked the Terms box for the current version: record who, when and which version.
   let acceptance: string | null = null;
   if (tiered) {

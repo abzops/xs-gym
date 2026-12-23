@@ -45,7 +45,12 @@ export function LegalPage({ doc }: { doc: 'terms' | 'refunds' }) {
     <main className="legal-page">
       <Link to="/" aria-label="XS Gym home"><Logo width={120} /></Link>
       <article><Text src={doc === 'terms' ? LEGAL.terms : LEGAL.refundPolicy} /></article>
-      <footer className="muted">Version {LEGAL.version} · {LEGAL.seller.name} · <a href={`mailto:${LEGAL.seller.email}`}>{LEGAL.seller.email}</a> · <LegalLinks /></footer>
+      <footer className="muted">
+        <span>Version {LEGAL.version} · {LEGAL.seller.name}</span>
+        <span><a href={`mailto:${LEGAL.seller.email}`}>{LEGAL.seller.email}</a></span>
+        {LEGAL.seller.phones.map((p) => <span key={p.number}><a href={`tel:${p.number.replace(/\s/g, '')}`}>{p.number}</a> ({p.name})</span>)}
+        <LegalLinks />
+      </footer>
     </main>
   );
 }

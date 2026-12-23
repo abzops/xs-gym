@@ -3,6 +3,11 @@
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow semantic versioning from the first app release.
 
+
+## Unreleased — payment text (feat/legal-payment-text)
+- Contact phones are one list: +91 79947 27876 (Abhinand) and +91 95269 36920 (Shiva), approved by Abhinand on 24 Dec 2026. Shown on the Terms, the Refund policy and the receipt. No address.
+- xs-billing refuses an old app build that sends only `price` (no plan, no Terms tick) with "please refresh the app" (XS426).
+
 ## [Unreleased]
 
 ### Added — legal text before payment, receipt without GST (23 Dec 2026, legal drafts v2)

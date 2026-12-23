@@ -6,8 +6,8 @@
 // (grievance officer, bracketed times and choices). `npm run check:legal` lists them
 // and fails, and CI runs it before a release, so nothing ships while one is left.
 // It also fails until `effective` is a real date and `version` is no longer a draft.
-// No address is shown anywhere (Abhinand, 23 Dec). The contact phone is one setting:
-// while it is empty, every phone line is left out (it never blocks a release).
+// No address is shown anywhere (Abhinand, 23 Dec). The contact phones are one list:
+// every phone line is built from it, and an empty list leaves the lines out (never a release blocker).
 //
 // Changing any accepted text (refund policy or terms) needs a new `version`:
 // owners then accept again before their next payment.
@@ -15,8 +15,13 @@
 /** The policy date (YYYY-MM-DD) and version: both must be final before a release. */
 const VERSION = '2026-12-23-draft-v2';
 const EFFECTIVE = '[date]';
-/** Contact phone shown to customers. Empty = every phone line is left out. */
-const CONTACT_PHONE = '';
+/** Contact phones shown to customers (approved by Abhinand, 24 Dec 2026). Empty list = no phone lines. */
+const CONTACT_PHONES: ReadonlyArray<{ number: string; name: string }> = [
+  { number: '+91 79947 27876', name: 'Abhinand' },
+  { number: '+91 95269 36920', name: 'Shiva' },
+];
+// Non-breaking spaces keep each number on one line in the policy text.
+const CONTACT_PHONE = CONTACT_PHONES.map((p) => `${p.number.replace(/ /g, '\u00a0')} (${p.name})`).join(', ');
 const SELLER = 'Abhinand, trading as Xelorsoft';
 const EMAIL = 'support@xelorsoft.com';
 const GRIEVANCE = `[Name], Grievance Officer${CONTACT_PHONE ? `, ${CONTACT_PHONE}` : ''}, ${EMAIL}`;
@@ -30,6 +35,7 @@ export const LEGAL = {
     business: 'a sole proprietorship',
     /** Empty for now: the line is hidden wherever it would show. */
     phone: CONTACT_PHONE,
+    phones: CONTACT_PHONES,
     email: EMAIL,
   },
 

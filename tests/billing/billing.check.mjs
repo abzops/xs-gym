@@ -99,11 +99,12 @@ ENV.RAZORPAY_KEY_SECRET = keep;
 res = await post(start, null);
 check('start: sign-in required', res.status === 401);
 
-// legacy body from older app builds
+// legacy body from older app builds: refused (no plan and no Terms tick), with a clear message
 calls = []; script['rpc/prepare_saas_payment'] = () => reply(200, { ...prepared, plan_id: undefined, provisional: undefined, kind: undefined, label: 'Monthly' });
 res = await post({ action: 'start', gym_id: GYM, price: 'monthly', return_url: start.return_url });
-check('start: older app builds still work (legacy price)', res.status === 200 && calls[0].url.endsWith('rpc/prepare_saas_payment')
-  && calls.find((c) => c.url.endsWith('/rest/v1/saas_payments'))?.body.kind === undefined);
+const oldMsg = await res.text();
+check('start: an old app build that sends only price is refused', res.status === 426 && /refresh the app/.test(oldMsg)
+  && !calls.some((c) => c.url.endsWith('/rest/v1/saas_payments') || c.url.includes('payment_links') || c.url.includes('accept_saas_terms')));
 
 // check: only Razorpay's word counts
 calls = []; script = {
