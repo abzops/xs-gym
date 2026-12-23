@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { LEGAL, legalPlaceholders } from '../../supabase/functions/_shared/legal';
+import { LEGAL, legalBlockers, legalPlaceholders } from '../../supabase/functions/_shared/legal';
 
 describe('legal wording (one file)', () => {
   it('lists every placeholder still to fill, so the release check stops', () => {
     const left = legalPlaceholders();
-    expect(left).toEqual(expect.arrayContaining(['[address]', '[phone]', '[date]', '[Name]', '[2 working days]', '[90 days]']));
+    expect(left).toEqual(expect.arrayContaining(['[date]', '[Name]', '[2 working days]', '[90 days]']));
+    expect(left).not.toContain('[address]');
+    expect(left).not.toContain('[phone]');
   });
   it('uses the approved refund text and never the old one', () => {
     expect(LEGAL.refundShort).toMatch(/^You had a free trial, so we don't refund if you change your mind\./);
@@ -14,5 +16,19 @@ describe('legal wording (one file)', () => {
     expect(LEGAL.receipt.gstLine).toBe('GST not charged. The supplier is not registered under GST.');
     expect(JSON.stringify(LEGAL.receipt)).not.toMatch(/tax invoice|GSTIN|CGST|SGST/i);
     expect(LEGAL.seller.name).toBe('Abhinand, trading as Xelorsoft');
+  });
+});
+
+describe('no address, phone hidden while empty (Abhinand, 23 Dec)', () => {
+  it('no address anywhere', () => expect(JSON.stringify(LEGAL)).not.toMatch(/address\]|Address:/));
+  it('empty phone: no phone line and not a release blocker', () => {
+    expect(LEGAL.seller.phone).toBe('');
+    expect(JSON.stringify(LEGAL)).not.toMatch(/Phone:|\[phone\]/);
+    expect(legalBlockers().join(' ')).not.toMatch(/phone/i);
+  });
+  it('policy date and version must be set before a release', () => {
+    const b = legalBlockers();
+    expect(b).toContain('policy date (effective) is not set');
+    expect(b.some((x) => /still a draft/.test(x))).toBe(true);
   });
 });

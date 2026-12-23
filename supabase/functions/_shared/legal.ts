@@ -3,25 +3,37 @@
 // needs to change. Source: claude/xs-gym-legal-drafts-2026-12-23.md (v2).
 //
 // Anything in [square brackets] is a placeholder still to be decided or supplied
-// (legal name, address, phone, times). `npm run check:legal` lists them and fails,
-// and CI runs it before a release, so nothing ships while one is left.
+// (grievance officer, bracketed times and choices). `npm run check:legal` lists them
+// and fails, and CI runs it before a release, so nothing ships while one is left.
+// It also fails until `effective` is a real date and `version` is no longer a draft.
+// No address is shown anywhere (Abhinand, 23 Dec). The contact phone is one setting:
+// while it is empty, every phone line is left out (it never blocks a release).
 //
 // Changing any accepted text (refund policy or terms) needs a new `version`:
 // owners then accept again before their next payment.
 
+/** The policy date (YYYY-MM-DD) and version: both must be final before a release. */
+const VERSION = '2026-12-23-draft-v2';
+const EFFECTIVE = '[date]';
+/** Contact phone shown to customers. Empty = every phone line is left out. */
+const CONTACT_PHONE = '';
+const SELLER = 'Abhinand, trading as Xelorsoft';
+const EMAIL = 'support@xelorsoft.com';
+const GRIEVANCE = `[Name], Grievance Officer${CONTACT_PHONE ? `, ${CONTACT_PHONE}` : ''}, ${EMAIL}`;
+
 export const LEGAL = {
-  version: '2026-12-23-draft-v2',
-  effective: '[date]',
+  version: VERSION,
+  effective: EFFECTIVE,
 
   seller: {
-    name: 'Abhinand, trading as Xelorsoft',
+    name: SELLER,
     business: 'a sole proprietorship',
-    address: '[address]',
-    phone: '[phone]',
-    email: 'support@xelorsoft.com',
+    /** Empty for now: the line is hidden wherever it would show. */
+    phone: CONTACT_PHONE,
+    email: EMAIL,
   },
 
-  grievance: { name: '[Name]', address: '[address]', phone: '[phone]', email: 'support@xelorsoft.com' },
+  grievance: { name: '[Name]', phone: CONTACT_PHONE, email: EMAIL },
 
   links: {
     terms: 'legal/terms',     // app pages, relative to the app's address
@@ -49,7 +61,7 @@ export const LEGAL = {
   /** Full Refund and Cancellation Policy (Part 1). Paragraphs separated by blank lines; "## " starts a heading. */
   refundPolicy: `## Refund and cancellation policy
 
-Effective [date]. Seller: Abhinand, trading as Xelorsoft.
+Effective ${EFFECTIVE}. Seller: ${SELLER}.
 
 ## 1. Try first, then pay
 Every new gym gets a free trial, and no card is needed. Please use it to check that XS Gym suits you.
@@ -86,15 +98,15 @@ Write to support@xelorsoft.com with your gym name, payment date and Razorpay pay
 Nothing here takes away a right that the law gives you.
 
 ## 10. Complaints
-[Name], Grievance Officer, [address], [phone], support@xelorsoft.com. We confirm your complaint within 48 hours and answer within one month.`,
+${GRIEVANCE}. We confirm your complaint within 48 hours and answer within one month.`,
 
   /** XS Gym Terms (Part 2). */
   terms: `## XS Gym Terms
 
-Effective [date].
+Effective ${EFFECTIVE}.
 
 ## 1. Who we are
-XS Gym is sold by Abhinand, trading as Xelorsoft, a sole proprietorship. Address: [address]. Phone: [phone]. Email: support@xelorsoft.com. "You" means the gym or business that uses XS Gym.
+XS Gym is sold by ${SELLER}, a sole proprietorship. ${CONTACT_PHONE ? `Phone: ${CONTACT_PHONE}. ` : ''}Email: ${EMAIL}. "You" means the gym or business that uses XS Gym.
 
 ## 2. Agreeing
 You agree to these Terms when you tick the box and create an account, or when you pay. You must be 18 or older and allowed to act for the gym.
@@ -162,8 +174,16 @@ We tell you in the app or by email before an important change starts.
 Write to us first, so we can try to fix the problem. Indian law applies, and courts in Kerala decide disputes. If you are a consumer under the law, you can also use the consumer commission near you.
 
 ## 22. Contact and complaints
-[Name], Grievance Officer, [address], [phone], support@xelorsoft.com.`,
+${GRIEVANCE}.`,
 } as const;
+
+/** What stops a release: every [placeholder] left, a missing policy date, a draft version. Empty = ready. */
+export function legalBlockers(): string[] {
+  const out = legalPlaceholders().filter((p) => p !== '[date]');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(LEGAL.effective)) out.unshift('policy date (effective) is not set');
+  if (/draft/i.test(LEGAL.version)) out.unshift(`version "${LEGAL.version}" is still a draft`);
+  return out;
+}
 
 /** Every [placeholder] still left in the legal wording. Empty = ready to publish. */
 export function legalPlaceholders(): string[] {

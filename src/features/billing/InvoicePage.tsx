@@ -45,13 +45,11 @@ export function InvoicePage() {
           <div>
             <b>From</b>
             {LEGAL.seller.name}<br />
-            {LEGAL.seller.address}<br />
-            {LEGAL.seller.email} · {LEGAL.seller.phone}
+            {LEGAL.seller.email}{LEGAL.seller.phone ? ` · ${LEGAL.seller.phone}` : ''}
           </div>
           <div>
             <b>Received from</b>
             {i.customer.name}<br />
-            {i.customer.address && <>{i.customer.address}<br /></>}
             {i.customer.phone}{i.customer.email ? ` · ${i.customer.email}` : ''}
           </div>
         </div>
