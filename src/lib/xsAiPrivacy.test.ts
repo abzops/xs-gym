@@ -150,7 +150,7 @@ describe('phone formats (review 23 Dec)', () => {
 describe('birthday, address, emergency contact and gender stay on the member screen', () => {
   it.each([
     ["Change Rahul's birthday to 1990-01-02", 'en'], ['update Rahul address to MG Road Kochi', 'en'], ['Rahul emergency contact is his father 9123400009', 'en'],
-    ['set Rahul gender to male', 'en'], ['Rahul was born on 2 Jan 1990', 'en'], ['Rahul lives at 12 Rose Villa Aluva', 'en'], ['in an emergency call Rahul father', 'en'], ['രാഹുലിന്റെ വിലാസം മാറ്റണം', 'ml'], ['Rahul ന്റെ ജന്മദിനം 2 ജനുവരി', 'ml'],
+    ['set Rahul gender to male', 'en'], ['Rahul was born on 2 Jan 1990', 'en'], ['Rahul lives at 12 Rose Villa Aluva', 'en'], ['in an emergency call Rahul father', 'en'], ['രാഹുലിന്റെ വിലാസം മാറ്റണം', 'ml'], ['രാഹുൽ ജനിച്ചത് 1990 മാർച്ച് 5', 'ml'], ['രാഹുൽ താമസിക്കുന്നത് ആലുവയിൽ', 'ml'], ['രാഹുലിന്റെ മേൽവിലാസം മാറ്റണം', 'ml'], ['Rahul ന്റെ ജന്മദിനം 2 ജനുവരി', 'ml'],
   ])('%s → member edit screen, no AI call', async (text, lang) => {
     const h = harness(() => { throw new Error('the AI must not be called'); });
     const out = await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: text }] }, h.env);
