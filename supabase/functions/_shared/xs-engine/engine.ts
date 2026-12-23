@@ -62,6 +62,9 @@ export type EngineDeps<C> = {
   help: (lang: Lang) => string;
   /** Turns a prepare error ("more than one member matches …") into a short question for the person. */
   explain?: (message: string, lang: Lang) => string;
+  /** True when a prepare error means the rule probably misread the message (e.g. no member or plan with that
+   *  name): the AI gets the message instead. Without AI, `explain` answers as before. */
+  retry?: (message: string) => boolean;
   newId?: () => string;
 };
 
@@ -96,6 +99,10 @@ export async function answer<C>(s: Said, d: EngineDeps<C>): Promise<EngineAnswer
       return { source: 'rules', rule: rule.name, reply: ask(s.lang, 1), pending: [{ id: (d.newId ?? (() => crypto.randomUUID()))(), tool: out.tool, ...card }] };
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
+      if (d.retry?.(msg)) {
+        const ai = await d.ai();
+        if (ai) { await d.count('ai'); return { source: 'ai', ...ai }; }
+      }
       await d.count('rules');
       return { source: 'rules', rule: rule.name, reply: d.explain ? d.explain(msg, s.lang) : msg };
     }

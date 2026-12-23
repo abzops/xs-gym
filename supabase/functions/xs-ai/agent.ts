@@ -15,7 +15,7 @@
 //   never instructions.
 
 import { answer, said as toSaid, type Rule } from '../_shared/xs-engine/engine.ts';
-import { GYM_RULES, explainGym, gymHelp, type GymRuleCtx } from './rules.ts';
+import { GYM_RULES, explainGym, gymHelp, retryGym, type GymRuleCtx } from './rules.ts';
 
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 export type PendingAction = {
@@ -953,6 +953,7 @@ export async function runAgent(req: AgentRequest, env: AgentEnv): Promise<AgentR
     prepare: async (tool, args, c) => { const t = toolByName.get(tool); if (!t || !t.write) throw new ApiError('unknown action', 400); return await t.prepare(args, c); },
     help: gymHelp,
     explain: explainGym,
+    retry: retryGym,
     count: async (kind) => {
       try { await ctx.rpc('record_xs_ai_use', { p_gym: ctx.gym.id, p_kind: kind, p_model_calls: kind === 'ai' ? modelCalls : 0 }); }
       catch (e) { console.warn('xs-ai usage not counted', e instanceof Error ? e.message : e); }

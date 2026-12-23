@@ -95,6 +95,23 @@ describe('XS AI approval flow', () => {
     expect(h.rpcCalls).toHaveLength(0);
   });
 
+  it('gives the message to the AI when a rule finds no such member', async () => {
+    const h = harness({ members: [], model: () => ({ role: 'assistant', content: 'I could not find Rahulzz. Did you mean someone else?' }) });
+    const out = await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'Rahulzz paid 1500 cash' }] }, h.env);
+    expect(out.source).toBe('ai');
+    expect(out.pending).toBeUndefined();
+    expect(h.modelCalls).toHaveLength(1);
+    expect(h.rpcCalls).toHaveLength(0);
+  });
+
+  it('without an AI key, keeps the rule answer when no member matches', async () => {
+    const h = harness({ members: [] });
+    const out = await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'Rahulzz paid 1500 cash' }] }, { ...h.env, providers: [] });
+    expect(out.source).toBe('rules');
+    expect(out.reply).toBe('I couldn\'t find a member called “Rahulzz”.');
+    expect(h.modelCalls).toHaveLength(0);
+  });
+
   it('lets the model ask which member when the rules do not understand the message', async () => {
     let n = 0;
     const h = harness({ members: [RAHUL, RAHUL2], model: (body) => {

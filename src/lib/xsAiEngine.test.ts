@@ -10,6 +10,18 @@ describe('engine text (from XS Arena parse.ts)', () => {
     expect(normalize('രാഹുൽ 1500 ക്യാഷ് അടച്ചു')).toBe('രാഹുൽ 1500 cash അടച്ചു');
     expect(normalize('₹1,500 rs 2k')).toBe('1 500 2000'); // commas split numbers; rules ask instead of guessing
   });
+  it('reads hundred, thousand and lakh, and never guesses an amount', () => {
+    expect(rupeesIn(normalize('fifteen hundred'))).toBe(1500);
+    expect(rupeesIn(normalize('Rahul paid one thousand five hundred cash'))).toBe(1500);
+    expect(rupeesIn(normalize('2 thousand and 500 upi'))).toBe(2500);
+    expect(rupeesIn(normalize('twelve hundred'))).toBe(1200);
+    expect(rupeesIn(normalize('1.5 lakh'))).toBe(150000);
+    expect(rupeesIn(normalize('ten thousand rupees'))).toBe(10000);
+    expect(rupeesIn(normalize('twenty five hundred'))).toBe(2500);
+    expect(rupeesIn(normalize('500 700'))).toBeNull(); // two amounts, no scale word: never added together
+    expect(rupeesIn(normalize('hundred rupees'))).toBeNull();
+    expect(rupeesIn(normalize('ആയിരത്തി അഞ്ഞൂറ്'))).toBeNull();
+  });
   it('reads durations, money, methods and phones', () => {
     expect(minutesIn(normalize('ഒരു മണിക്കൂർ'))).toBe(60);
     expect(minutesIn('half an hour')).toBe(30);
@@ -134,7 +146,14 @@ describe('XS Gym rules: changes become approval cards', () => {
     expect(await gym().run('Rahul paid 1500')).toMatchObject({ kind: 'reply', reply: expect.stringContaining('cash or UPI') });
   });
 
-  it.each(['reverse Rahul payment 1500', 'did Rahul pay 1500?', 'Rahul paid 500 and 700 cash', 'rent paid 5000 cash', 'pause Rahul for 15 days', 'Rahul is travelling, extend his plan'])(
+  it('reads "fifteen hundred" as ₹1,500, never ₹15', async () => {
+    expect(await gym().run('Rahul paid fifteen hundred cash')).toMatchObject({ kind: 'change', args: { member: 'Rahul', amount: 1500, method: 'cash' } });
+    expect(await gym().run('Rahul paid twenty five hundred upi')).toMatchObject({ kind: 'change', args: { member: 'Rahul', amount: 2500, method: 'upi' } });
+  });
+
+  it.each(['reverse Rahul payment 1500', 'did Rahul pay 1500?', 'Rahul paid 500 and 700 cash', 'rent paid 5000 cash', 'pause Rahul for 15 days', 'Rahul is travelling, extend his plan',
+    'Rahul paid 1500 cash yesterday', 'paid 1500 cash for electricity', 'Rahul hasnt paid 1500 upi', "Rahul hasn't paid 1500 upi", 'Rahul paid 1500 upi for monthly plan',
+    'Rahul paid 1500 cash on 5th', 'രാഹുൽ 1500 UPI അടച്ചിട്ടില്ല', 'രാഹുൽ ഇന്നലെ 1500 cash അടച്ചു'])(
     'leaves "%s" to the AI', async (text) => {
       expect(await gym().run(text)).toBeNull();
     });

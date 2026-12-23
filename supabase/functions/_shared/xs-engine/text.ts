@@ -7,7 +7,9 @@
 export const MALAYALAM = /[\u0d00-\u0d7f]/u;
 
 const NUM_WORDS: Record<string, number> = {
-  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, 'forty-five': 45, sixty: 60,
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14,
+  fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, 'forty-five': 45, fifty: 50, sixty: 60,
+  seventy: 70, eighty: 80, ninety: 90,
   'ഒന്ന്': 1, 'ഒരു': 1, 'രണ്ട്': 2, 'രണ്ടു': 2, 'മൂന്ന്': 3, 'നാല്': 4, 'അഞ്ച്': 5, 'ആറ്': 6, 'ഏഴ്': 7, 'എട്ട്': 8, 'ഒമ്പത്': 9, 'പത്ത്': 10,
   'പതിനഞ്ച്': 15, 'ഇരുപത്': 20, 'മുപ്പത്': 30,
 };
@@ -28,6 +30,28 @@ const MANGLISH: [RegExp, string][] = [
   [/\b(gpay|google pay|phonepe|phone pe|paytm|bhim)\b/g, 'upi'],
 ];
 
+const SCALE: Record<string, number> = { hundred: 100, thousand: 1000, k: 1000, lakh: 100000, lakhs: 100000, lac: 100000, 'നൂറ്': 100, 'ആയിരം': 1000, 'ലക്ഷം': 100000 };
+
+/** "15 hundred" → 1500, "1 thousand 5 hundred" → 1500, "2 thousand and 500" → 2500, "1.5 lakh" → 150000.
+ *  Only a run that has a scale word is combined, so "500 700" stays two numbers (rules then ask or leave it). */
+function combineScales(t: string): string {
+  const tok = t.split(' ');
+  const out: string[] = [];
+  for (let i = 0; i < tok.length;) {
+    let j = i, total = 0, cur = 0, scaled = false, used = false;
+    while (j < tok.length) {
+      const w = tok[j];
+      if (/^\d+(?:\.\d+)?$/.test(w)) { cur += Number(w); used = true; j++; continue; }
+      if (w in SCALE && used) { const m = SCALE[w]; if (m === 100) cur *= 100; else { total += cur * m; cur = 0; } scaled = true; j++; continue; }
+      if (w === 'and' && scaled && /^\d/.test(tok[j + 1] ?? '')) { j++; continue; }
+      break;
+    }
+    if (scaled) { out.push(String(Math.round(total + cur))); i = j; }
+    else { out.push(tok[i]); i++; }
+  }
+  return out.join(' ');
+}
+
 /** Lower-case; spoken number words → digits; "#", commas and full stops removed; "ps 5" → "ps5". */
 export function normalize(text: string): string {
   let t = ` ${text.normalize('NFC').toLowerCase().replace(/[#,!?।؟]/gu, ' ').replace(/(\D)\.|\.(\D)/gu, '$1 $2').replace(/\s+/g, ' ')} `;
@@ -36,6 +60,7 @@ export function normalize(text: string): string {
   for (const [w, n] of Object.entries(NUM_WORDS)) t = t.replaceAll(` ${w} `, ` ${n} `).replaceAll(` ${w} `, ` ${n} `);
   t = t.replace(/['’]s\b/g, '').replace(/['’]/g, '').replace(/₹\s*/g, ' ').replace(/\brs\.?\s*/g, ' ')
     .replace(/(\d+(?:\.\d+)?)\s*k\b/g, (_m, n: string) => String(Math.round(Number(n) * 1000)));
+  t = combineScales(t.replace(/\s+/g, ' ').trim());
   t = t.replace(/\bps\s*(\d)\b/g, 'ps$1').replace(/(\d)\s*(hrs?|hours?|mins?|minutes?)\b/g, '$1 $2');
   return t.replace(/\s+/g, ' ').trim();
 }
@@ -63,8 +88,10 @@ export function minutesIn(text: string): number | null {
   return null;
 }
 
-/** Rupees said in the text: "1500", "1,500", "₹1500", "rs 1500", "1.5k". Phone numbers (10 digits) are ignored. */
+/** Rupees said in the text: "1500", "1,500", "₹1500", "rs 1500", "1.5k", "fifteen hundred".
+ *  Phone numbers (10 digits) are ignored. A scale word that wasn't combined means the amount isn't clear: null. */
 export function rupeesIn(t: string): number | null {
+  if (/\b(hundred|thousand|lakhs?|lac|crore)\b|നൂറ്|ആയിരം|ലക്ഷം/u.test(t)) return null;
   const nums = [...t.matchAll(/(?<![\d+])(\d{1,7}(?:\.\d{1,2})?)(?!\d)/g)].map((m) => Number(m[1]));
   const ok = nums.filter((n) => n > 0 && n < 1_000_000);
   return ok.length === 1 ? ok[0] : null; // two different amounts: let the person or the model decide

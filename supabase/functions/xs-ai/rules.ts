@@ -41,6 +41,9 @@ export function gymHelp(lang: Lang): string {
     : 'Try: “Who has dues?”, “Today’s collection”, “Who expires this week?”, “Rahul paid 1500 UPI”, “Renew Rahul on Monthly”, “Add member Anu 9876543210”, “Find Rahul”.';
 }
 
+/** A prepare error that means the rule probably misread the message: the AI should try instead. */
+export const retryGym = (message: string) => /^no member matches|^no plan named|member not found|plan not found/.test(message);
+
 /** Turns a prepare error into a short question or note for the person. */
 export function explainGym(message: string, lang: Lang): string {
   const many = message.match(/^more than one member matches "([^"]+)": (.+?)\. Ask which one\.$/);
@@ -121,6 +124,10 @@ export const GYM_RULES: Rule<GymRuleCtx>[] = [
     if (x.question) return null;
     if (!has(x.text, 'paid', 'pays', 'payment', 'received', 'got', 'അടച്ചു', 'തന്നു', 'കൊടുത്തു', 'അടച്ചിട്ടുണ്ട്') && !(methodIn(x.text) && has(x.text, 'from'))) return null;
     if (has(x.text, 'reverse', 'undo', 'cancel', 'refund', 'delete', 'wrong', 'expense', 'salary', 'rent', 'bill', 'not')) return null;
+    // Negative ("hasnt paid"), dated ("yesterday", "on 5th"), or for something ("for electricity", "for monthly plan"): the AI reads these.
+    if (/\b(hasnt|havent|didnt|doesnt|dont|wont|never|yet|no)\b|ഇല്ല|ഇല്ലാ/u.test(x.text)) return null;
+    if (has(x.text, 'yesterday', 'ago', 'last', 'tomorrow', 'on', 'date', 'week', 'month', 'for', 'plan', 'advance', 'balance', 'partial', 'ഇന്നലെ', 'മുമ്പ്') && !has(x.text, 'for today')) return null;
+    if (/\b\d{1,2}(st|nd|rd|th)\b|\b\d{1,2}[/-]\d{1,2}\b/.test(x.text)) return null;
     const amount = rupeesIn(x.text);
     if (!amount) return null;
     const method = methodIn(x.text);
