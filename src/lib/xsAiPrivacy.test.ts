@@ -202,3 +202,45 @@ describe('personal messages never reach the AI later as history', () => {
     expect(chat).toEqual([{ role: 'user', content: 'how much does Rahul owe?' }]);
   });
 });
+
+describe('QA G7 (23 Dec): every QA sentence', () => {
+  it.each([
+    ['Anu paid 1500 9876501234', '9876501234'], ['XS-0010 98765 01234', '9876501234'], ['98765 - 01234', '9876501234'], ['98765, 01234', '9876501234'],
+    ['98765/01234', '9876501234'], ['98765   01234', '9876501234'], ['98765—01234', '9876501234'], ['98765–01234', '9876501234'], ['98765_01234', '9876501234'],
+    ['paid 2000 cash, call 98765 01234 later', '9876501234'], ['₹1,500 then 9876501234', '9876501234'],
+  ])('hides the phone in "%s"', (text, digits) => {
+    const out = maskText(text);
+    expect(out).toContain('[phone hidden]');
+    expect(out.replace(/\D/g, '')).not.toContain(digits);
+  });
+  it('keeps the amount and the code next to a hidden phone', () => {
+    expect(maskText('Anu paid 1500 9876501234')).toBe('Anu paid 1500 [phone hidden]');
+    expect(maskText('XS-0010 98765 01234')).toBe('XS-0010 [phone hidden]');
+  });
+  it('leaves amounts, dates and ids as they are', () => {
+    const keep = '₹1,500, ₹2,000 and ₹9,999 on 2026/11/14 · 14/11/2026 · 2026-11-14T10:00:00+05:30 · 33333333-3333-4333-8333-333333333331 · XS-0001 · 1500 2000 · ₹19,99,990 · 9000, 8000, 7000';
+    expect(maskText(keep)).toBe(keep);
+  });
+  it('typed numbers in the new formats still reach the card', async () => {
+    const h = harness((n) => (n === 1 ? calls([['add_member', { full_name: 'Anu', phone: '[phone 1]' }]]) : { role: 'assistant', content: 'ok' }));
+    const out = await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'please register Anu who paid 1500, number 98765 - 01234' }] }, h.env);
+    expect(out.pending?.[0].args).toMatchObject({ phone: '9876501234' });
+    expect(h.sent.join('')).not.toMatch(/98765|01234/);
+  });
+  it.each([
+    "Rahul birth date is 2 March 1990", 'Rahul birthdate 1990-03-02', 'Rahul D.O.B 02/03/1990', 'Rahul date-of-birth 2 Mar 1990', 'Rahul emergency phone 9123400009',
+    "change Rahul's email address to rahul@x.in and his address is 12 Rose Villa Aluva", "Rahul's birthdays", 'Rahul bday March 2', 'update Rahul addresses',
+    'Rahul adress Aluva', 'രാഹുൽ ബർത്ത്ഡേ മാർച്ച് 2', 'രാഹുലിന്റെ അടിയന്തര നമ്പർ', 'രാഹുലിന്റെ വീട് ആലുവയിൽ', 'Rahul janmadinam March 2', 'Rahul vilasam Aluva',
+  ])('"%s" stays on the member screen, no AI call', async (text) => {
+    const h = harness(() => { throw new Error('the AI must not be called'); });
+    const out = await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: text }] }, h.env);
+    expect(h.sent).toHaveLength(0);
+    expect(out.navigate).toMatch(/^members/);
+  });
+  it('an email change alone still goes to the AI (as a placeholder)', async () => {
+    const h = harness(() => ({ role: 'assistant', content: 'ok' }));
+    await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: "change Rahul's email address to rahul@x.in" }] }, h.env);
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]).not.toContain('rahul@x.in');
+  });
+});
