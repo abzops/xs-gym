@@ -269,6 +269,9 @@ begin
     'list_price_paise', v_list, 'credit_paise', v_credit, 'amount_paise', v_amount,
     'tax_paise', (select tax from private.saas_tax(v_amount, (select state_code from public.saas_billing_profiles where gym_id = p_gym))),
     'period_start', v_start, 'period_end', v_start + make_interval(months => v_months),
+    -- true = the period starts when the money arrives (view-only already, or an upgrade while the plan runs);
+    -- the pay page then says "Starts when you pay" and xs-billing does not compare the start time.
+    'starts_at_payment', v_start = now(),
     'gst_status', cfg.gst_status, 'prices_include_gst', cfg.prices_include_gst,
     -- legacy keys read by older xs-billing builds
     'price_code', case p_cycle when 'monthly' then 'monthly' else 'yearly' end, 'label', pl.display_name || case p_cycle when 'monthly' then ' monthly' else ' yearly' end);
@@ -310,9 +313,12 @@ begin
   -- If the hourly tick ended the plan after the customer had already paid, judge as before the tick.
   v_base := s;
   if s.state = 'EXPIRED' then
+    -- The latest "ended by the tick" event, whatever came after it (a failed attempt, a reminder…).
     select * into v_tick from public.saas_subscription_events
-     where gym_id = p.gym_id order by id desc limit 1;
-    if v_tick.event = 'subscription.expired' and v_tick.source = 'tick' and v_tick.created_at > v_at and v_tick.from_state is not null then
+     where gym_id = p.gym_id and event = 'subscription.expired' and source = 'tick' order by id desc limit 1;
+    if v_tick.id is not null and v_tick.created_at > v_at and v_tick.from_state is not null
+       and not exists (select 1 from public.saas_subscription_events e where e.gym_id = p.gym_id and e.id > v_tick.id
+                       and e.to_state is distinct from 'EXPIRED' and e.to_state is not null) then
       v_base.state := v_tick.from_state;
     end if;
   end if;

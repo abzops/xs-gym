@@ -185,6 +185,20 @@ reset role;
 select t.eq((select count(*) from public.saas_payments where gym_id = t.id('g_p5') and status = 'paid')::int, 1, 'same payment twice: one paid period');
 select t.eq((t.sub(t.id('g_p5'))).current_period_end, :'e10'::timestamptz + interval '1 month', 'same payment twice: end date unchanged');
 
+-- 5b. Same, but a failed attempt was logged after the tick: still judged as on time.
+select t.gym('p5b'); select t.trial_end('p5b', :'e10');
+set role service_role; select public.billing_tick(); reset role;
+select t.link('p5b', 'starter', 'monthly', :'e10'::timestamptz + interval '2 days' - interval '5 minutes');
+set role service_role;
+select public.ingest_gateway_event('evt_end_p5b_fail', 'payment.failed', jsonb_build_object('payment', jsonb_build_object('entity', jsonb_build_object(
+  'id', 'pay_bad_p5b', 'amount', 100, 'method', 'upi', 'error_code', 'BAD_REQUEST_ERROR', 'notes', jsonb_build_object('product', 'xs-gym')))), null);
+reset role;
+insert into public.saas_subscription_events (gym_id, event, source, details) values (t.id('g_p5b'), 'payment.failed', 'gateway', '{}');
+select t.eq((select event from public.saas_subscription_events where gym_id = t.id('g_p5b') order by id desc limit 1), 'payment.failed', 'late confirmation: a failed attempt came after the tick');
+select public.apply_saas_payment('plink_end_p5b', 'pay_end_p5b', (t.paid('p5b')).amount_paise, :'e10'::timestamptz + interval '2 days' - interval '1 minute');
+select t.eq((t.paid('p5b')).period_start, :'e10'::timestamptz, 'late confirmation after a failed attempt: still starts at the trial end');
+select t.row(6, 'Trial, paid 23:58, failed attempt logged, confirmed later', 'p5b', :'e10');
+
 -- A payment time we cannot trust (in the future) falls back to when we heard of it.
 select t.gym('p6'); select t.trial_end('p6', :'e10');
 select t.link('p6', 'starter', 'monthly');
@@ -218,6 +232,7 @@ select t.row(9, 'Paid plan, renewed early', 'p9', (select period_end from public
 -- 10. Within the extra days (ended yesterday 23:59): pay page and payment agree.
 select t.gym('p10'); select t.plan_end('p10', :'e1');
 select (t.link('p10', 'starter', 'monthly')->>'period_start') as q10 \gset
+select t.eq((public.prepare_saas_checkout(t.id('g_p10'), 'starter', 'monthly')->>'starts_at_payment')::boolean, false, 'quote: renewal within the extra days has a fixed start');
 select public.apply_saas_payment('plink_end_p10', 'pay_end_p10', (t.paid('p10')).amount_paise, null);
 select t.eq((t.paid('p10')).period_start, :'e1'::timestamptz, 'paid plan, within: starts when the old period ended');
 select t.eq((t.paid('p10')).period_start, :'q10'::timestamptz, 'pay page dates = applied dates');
@@ -236,7 +251,8 @@ select t.row(11, 'Upgrade Starter→Growth within the 2 days', 'p11', :'e1');
 
 -- 12. After view-only (ended 10 days ago): new period from the payment time.
 select t.gym('p12'); select t.plan_end('p12', :'e10');
-select (t.link('p12', 'starter', 'monthly')->>'period_start') as q12 \gset
+select t.link('p12', 'starter', 'monthly') as q12j \gset
+select t.eq(((:'q12j'::jsonb)->>'starts_at_payment')::boolean, true, 'quote: view-only gym starts when it pays');
 select public.apply_saas_payment('plink_end_p12', 'pay_end_p12', (t.paid('p12')).amount_paise, null);
 select t.eq(abs(extract(epoch from (t.paid('p12')).period_start - now())) < 60, true, 'paid plan, after view-only: starts at payment');
 select t.row(12, 'Paid plan, renewed after view-only', 'p12', :'e10');
@@ -245,6 +261,7 @@ select t.row(12, 'Paid plan, renewed after view-only', 'p12', :'e10');
 select t.gym('p13'); select t.plan_end('p13', now() + interval '15 days');
 select t.link('p13', 'growth', 'monthly') as q13 \gset
 select t.eq(((:'q13'::jsonb)->>'credit_paise')::int > 0, true, 'upgrade while running: credit for the unused part');
+select t.eq(((:'q13'::jsonb)->>'starts_at_payment')::boolean, true, 'quote: upgrade while running starts when it pays');
 select public.apply_saas_payment('plink_end_p13', 'pay_end_p13', (t.paid('p13')).amount_paise, null);
 select t.eq(abs(extract(epoch from (t.paid('p13')).period_start - now())) < 60, true, 'upgrade while running: starts now');
 select t.row(13, 'Upgrade while the plan runs', 'p13', now() + interval '15 days');

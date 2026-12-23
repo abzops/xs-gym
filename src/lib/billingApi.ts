@@ -70,11 +70,12 @@ export const loadEntitlements = (gymId: string) => rpc<Entitlements | null>('gym
 export const loadPricing = () => rpc<Pricing>('public_pricing', {});
 
 /** Makes a Razorpay payment link for a plan; the caller sends the browser to `url`. */
-export const startCheckout = (gymId: string, plan: string, cycle: Cycle, returnUrl: string, expect?: { start: string; amount_paise: number }) =>
+export const startCheckout = (gymId: string, plan: string, cycle: Cycle, returnUrl: string,
+  expect?: { start: string; amount_paise: number; starts_at_payment?: boolean }) =>
   call<{ payment_id: string; url: string; amount_paise: number; kind: string; mode: 'test' | 'live' }>(
     { action: 'start', gym_id: gymId, plan, cycle, return_url: returnUrl,
       // The server refuses if a deadline passed and these changed (the page then refreshes them).
-      ...(expect ? { expect_start: expect.start, expect_amount: expect.amount_paise } : {}) });
+      ...(expect ? { expect_start: expect.start, expect_amount: expect.amount_paise, expect_starts_at_payment: !!expect.starts_at_payment } : {}) });
 
 /** Asks the server to confirm with Razorpay; applies the payment if it is paid. */
 export const checkSubscriptionPayment = (gymId: string, paymentId: string) =>
@@ -85,6 +86,8 @@ export type CheckoutQuote = {
   plan_id: string; plan_name: string; cycle: Cycle; months: number; kind: 'new' | 'renewal' | 'upgrade'; provisional: boolean;
   list_price_paise: number; credit_paise: number; amount_paise: number; tax_paise: number; period_start: string; period_end: string;
   gst_status: string; prices_include_gst: boolean;
+  /** The period starts when the money arrives (shown as 'starts when you pay'). */
+  starts_at_payment?: boolean;
 };
 export const quoteCheckout = (gymId: string, plan: string, cycle: Cycle) =>
   rpc<CheckoutQuote>('prepare_saas_checkout', { p_gym: gymId, p_plan: plan, p_cycle: cycle });

@@ -87,11 +87,14 @@ function safeReturnUrl(raw: unknown): URL {
   return u;
 }
 
+/** Largest upgrade-credit change between the pay page and the link (the credit shrinks every second). */
+const MAX_CREDIT_DRIFT_PAISE = 100;
+
 type Prepared = {
   gym_id: string; gym_name: string; gym_phone: string | null; slug: string; user_id: string; email: string | null;
   price_code: string; label: string; months: number; amount_paise: number;
   plan_id?: string; plan_name?: string; plan_version_id?: string; provisional?: boolean; cycle?: 'monthly' | 'annual';
-  kind?: 'new' | 'renewal' | 'upgrade'; list_price_paise?: number; credit_paise?: number; period_start?: string; period_end?: string;
+  kind?: 'new' | 'renewal' | 'upgrade'; list_price_paise?: number; credit_paise?: number; period_start?: string; period_end?: string; starts_at_payment?: boolean;
 };
 
 async function start(b: Record<string, unknown>, token: string) {
@@ -110,11 +113,22 @@ async function start(b: Record<string, unknown>, token: string) {
         method: 'POST', token, body: JSON.stringify({ p_gym: gym, p_price: String(b.price ?? '') }),
       })) as Prepared;
   // The pay page showed dates and an amount; if a deadline passed while it was open, they may
-  // have changed. Refuse, so the owner sees the new ones before paying.
-  if (tiered && (b.expect_start !== undefined || b.expect_amount !== undefined)) {
-    const same = (x: unknown, y: unknown) => x == null || Date.parse(String(x)) === Date.parse(String(y));
-    if (!same(b.expect_start, p.period_start) || (b.expect_amount != null && Number(b.expect_amount) !== p.amount_paise)) {
+  // have changed. The server decides (starts_at_payment): a fixed start must match exactly; a start
+  // "when you pay" must still be "when you pay". An upgrade credit shrinks every second, so up to
+  // Rs 1 of difference is allowed and the owner is charged exactly the amount the page showed.
+  if (tiered && (b.expect_start !== undefined || b.expect_amount !== undefined || b.expect_starts_at_payment !== undefined)) {
+    const atPay = p.starts_at_payment === true;
+    const expectAtPay = b.expect_starts_at_payment === true;
+    const startOk = atPay ? expectAtPay : !expectAtPay && (b.expect_start == null || Date.parse(String(b.expect_start)) === Date.parse(String(p.period_start)));
+    const expect = b.expect_amount == null ? p.amount_paise : Number(b.expect_amount);
+    const drift = expect - p.amount_paise;
+    const amountOk = drift === 0 || (p.kind === 'upgrade' && atPay && Math.abs(drift) <= MAX_CREDIT_DRIFT_PAISE);
+    if (!startOk || !amountOk) {
       throw new ApiError('XS409: the dates or amount changed since this page opened. Please check them again.', 409);
+    }
+    if (drift !== 0) {   // keep the quoted credit: the link asks for exactly what the page showed
+      p.amount_paise = expect;
+      p.credit_paise = (p.credit_paise ?? 0) - drift;
     }
   }
   if (p.provisional && mode === 'live') {

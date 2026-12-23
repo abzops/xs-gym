@@ -74,6 +74,36 @@ res = await post(start);
 check('start: approved prices allowed with LIVE keys', res.status === 200 && calls.find((c) => c.url.endsWith('/rest/v1/saas_payments'))?.body.mode === 'live');
 ENV.RAZORPAY_KEY_ID = 'rzp_test_abc';
 
+// ---- the pay page's dates and amount must still hold when the link is made ------------------------
+const linkAmount = () => calls.find((c) => c.url.endsWith('/payment_links'))?.body.amount;
+const recorded = () => calls.find((c) => c.url.endsWith('/rest/v1/saas_payments') && c.method === 'POST')?.body;
+const FIXED = '2026-12-31T18:29:59Z', NEXT = '2027-01-01T04:00:00Z';
+// 1. A view-only gym pays: the period starts at payment, so the start time is not compared.
+script['rpc/prepare_saas_checkout'] = () => reply(200, { ...prepared, provisional: false, starts_at_payment: true, period_start: new Date().toISOString() });
+calls = []; res = await post({ ...start, expect_start: '2027-01-05T09:00:00Z', expect_amount: 99900, expect_starts_at_payment: true });
+check('dates: view-only gym (starts when you pay) can pay', res.status === 200 && linkAmount() === 99900);
+// 2. Upgrade while the plan runs: starts at payment, credit shrank by 3 paise since the page opened.
+script['rpc/prepare_saas_checkout'] = () => reply(200, { ...prepared, provisional: false, kind: 'upgrade', starts_at_payment: true,
+  period_start: new Date().toISOString(), amount_paise: 50003, credit_paise: 49897 });
+calls = []; res = await post({ ...start, expect_start: '2027-01-05T09:00:00Z', expect_amount: 50000, expect_starts_at_payment: true });
+check('dates: upgrade while running can pay; charged exactly the amount the page showed', res.status === 200 && linkAmount() === 50000
+  && recorded()?.amount_paise === 50000 && recorded()?.credit_paise === 49900);
+calls = []; res = await post({ ...start, expect_amount: 49800, expect_starts_at_payment: true });
+check('dates: upgrade amount off by more than Rs 1 is refused', res.status === 409);
+// 3. Page open across midnight: the quote had a fixed start, now the period starts at payment.
+calls = []; res = await post({ ...start, expect_start: FIXED, expect_amount: 99900, expect_starts_at_payment: false });
+check('dates: page open across a deadline is refused once', res.status === 409 && /changed since this page opened/.test((await res.json()).error)
+  && !calls.some((c) => c.url.includes('payment_links') || (c.url.endsWith('/rest/v1/saas_payments') && c.method === 'POST')));
+script['rpc/prepare_saas_checkout'] = () => reply(200, { ...prepared, provisional: false, starts_at_payment: false, period_start: NEXT });
+calls = []; res = await post({ ...start, expect_start: FIXED, expect_amount: 99900, expect_starts_at_payment: false });
+check('dates: a fixed start that moved is refused', res.status === 409);
+calls = []; res = await post({ ...start, expect_start: NEXT, expect_amount: 99900, expect_starts_at_payment: false });
+check('dates: with the new dates it works', res.status === 200 && linkAmount() === 99900);
+script['rpc/prepare_saas_checkout'] = () => reply(200, { ...prepared, provisional: false, starts_at_payment: false, period_start: FIXED, amount_paise: 99900 });
+calls = []; res = await post({ ...start, expect_start: FIXED, expect_amount: 99901, expect_starts_at_payment: false });
+check('dates: a fixed-start amount must match exactly', res.status === 409);
+script['rpc/prepare_saas_checkout'] = () => reply(200, prepared);
+
 calls = []; res = await post({ ...start, return_url: 'https://evil.example/steal' });
 check('start: return address must be an XS Gym origin', res.status === 400 && calls.length === 0);
 calls = []; script['rpc/prepare_saas_checkout'] = () => reply(403, { message: 'XS403: only the gym owner can pay for XS Gym' });

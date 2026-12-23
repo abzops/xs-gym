@@ -263,7 +263,7 @@ function CheckoutSheet({ plan, cycle, onClose, onScheduled }: { plan: PublicPlan
     mutationFn: () => {
       const back = new URL(window.location.href);
       back.search = ''; back.hash = '';
-      return startCheckout(gym.id, plan.id, cycle, back.toString(), quote.data ? { start: quote.data.period_start, amount_paise: quote.data.amount_paise } : undefined);
+      return startCheckout(gym.id, plan.id, cycle, back.toString(), quote.data ? { start: quote.data.period_start, amount_paise: quote.data.amount_paise, starts_at_payment: quote.data.starts_at_payment } : undefined);
     },
     onSuccess: ({ url }) => { window.location.assign(url); },
     // A deadline passed while the page was open: show the new dates before paying.
@@ -289,8 +289,9 @@ function CheckoutSheet({ plan, cycle, onClose, onScheduled }: { plan: PublicPlan
             <div className="line total"><span>You pay now</span><span>{formatINR(q.amount_paise)}</span></div>
           </div>
           <p className="terms">
-            <span data-testid="paid-period">Paid period: <b>{whenIST(q.period_start, 'start')}</b> to <b>{whenIST(q.period_end, 'end')}</b> (India time).</span>
-            {q.kind === 'upgrade' && Date.parse(q.period_start) < Date.parse(q.period_end) && q.credit_paise > 0 ? ` ${plan.name} starts as soon as the payment is confirmed.` : ''}
+            {q.starts_at_payment
+              ? <span data-testid="paid-period">Paid period: <b>starts when you pay</b> and runs {q.months >= 12 ? '12 months' : '1 month'}.</span>
+              : <span data-testid="paid-period">Paid period: <b>{whenIST(q.period_start, 'start')}</b> to <b>{whenIST(q.period_end, 'end')}</b> (India time).</span>}
             {' '}Nothing renews automatically.
           </p>
           {pay.error && <Notice tone="bad">{errorMessage(pay.error)}</Notice>}

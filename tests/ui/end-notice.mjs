@@ -223,6 +223,12 @@ if (process.env.BEHAVIOUR !== '0') {
   ok(period.includes('1 Jan 2027, 12:00 am') && period.includes('31 Jan 2027, 11:59 pm'), `pay page shows the server's exact dates: ${period}`);
   await page.waitForTimeout(900);
   await shot(page, 'phone-13-pay-sheet-dates');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+  state.quote = { ...state.quote, starts_at_payment: true, period_start: '2027-01-05T10:00:00+05:30', period_end: '2027-02-05T10:00:00+05:30' };
+  await page.getByRole('button', { name: 'Choose Growth' }).click();
+  ok((await page.getByTestId('paid-period').innerText()).includes('starts when you pay'), 'pay page: "starts when you pay" when the period starts at payment');
+  await page.waitForTimeout(900);
+  await shot(page, 'phone-14-pay-sheet-starts-when-you-pay');
   state.quote = null;
   await page.keyboard.press('Escape'); await page.waitForTimeout(400);
   await page.goBack(); await page.waitForTimeout(400);
