@@ -36,6 +36,9 @@ function busy(): boolean {
   if (document.querySelector('.overlay, [role="dialog"]:not(.end-dialog), [role="alertdialog"]:not(.end-dialog)')) return true;
   const a = document.activeElement;
   if (a instanceof HTMLInputElement || a instanceof HTMLTextAreaElement || a instanceof HTMLSelectElement) return true;
+  // A sheet that just closed still has its history entry for a moment; wait until it is gone,
+  // or its clean-up "Back" would close this popup.
+  if ((window.history.state as { xsSheet?: boolean } | null)?.xsSheet) return true;
   const t = lastTyped?.deref();
   return !!(t && t.isConnected && (t as HTMLInputElement).value);
 }
@@ -83,7 +86,7 @@ export function EndNoticePopup({ show, seenKey, day, words, onPrimary }:
 
   useEffect(() => {
     if (!open) return;
-    try { window.history.pushState({ ...(window.history.state ?? {}), xsEndNotice: true }, ''); pushed.current = true; } catch { /* ignore */ }
+    try { window.history.pushState({ ...(window.history.state ?? {}), xsSheet: undefined, xsEndNotice: true }, ''); pushed.current = true; } catch { /* ignore */ }
     const onPop = () => { if (!(window.history.state as { xsEndNotice?: boolean } | null)?.xsEndNotice) finish(); };
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') close(); };
     window.addEventListener('popstate', onPop);

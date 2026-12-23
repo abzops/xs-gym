@@ -223,17 +223,51 @@ if (process.env.BEHAVIOUR !== '0') {
   ok(period.includes('1 Jan 2027, 12:00 am') && period.includes('31 Jan 2027, 11:59 pm'), `pay page shows the server's exact dates: ${period}`);
   await page.waitForTimeout(900);
   await shot(page, 'phone-13-pay-sheet-dates');
-  await page.keyboard.press('Escape'); await page.waitForTimeout(600);
+  await page.keyboard.press('Escape'); await page.locator('.sheet').waitFor({ state: 'detached' }); await page.waitForTimeout(300);
   state.quote = { ...state.quote, starts_at_payment: true, period_start: '2027-01-05T10:00:00+05:30', period_end: '2027-02-05T10:00:00+05:30' };
   await page.getByRole('button', { name: 'Choose Growth' }).click();
   ok((await page.getByTestId('paid-period').innerText()).includes('starts when you pay'), 'pay page: "starts when you pay" when the period starts at payment');
   await page.waitForTimeout(900);
   await shot(page, 'phone-14-pay-sheet-starts-when-you-pay');
   state.quote = null;
-  await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+  // The sheet springs closed, then removes its history entry; wait for both before pressing Back.
+  await page.keyboard.press('Escape'); await page.locator('.sheet').waitFor({ state: 'detached' }); await page.waitForTimeout(300);
   await page.goBack(); await page.waitForTimeout(400);
-  ok(await popup(page).count() === 0 && !page.url().endsWith('/billing'), 'Back from Subscription does not bring the popup back');
+  ok(await popup(page).count() === 0 && !page.url().endsWith('/billing'), `Back from Subscription does not bring the popup back: ${page.url()} popup=${await popup(page).count()} sheet=${await page.locator('.sheet').count()}`);
   await ctx.close(); }
+
+// Popup and sheets one after the other: phone Back always closes the top one and stays on the screen.
+{ const { ctx, page } = await open({ size: phone, large: false, ent: S.jan1 });
+  await popup(page).waitFor();
+  const url = page.url();
+  await page.goBack(); await popup(page).waitFor({ state: 'detached' });
+  await page.locator('.tabbar button', { hasText: 'More' }).click();
+  await page.locator('.sheet').waitFor();
+  await page.goBack(); await page.locator('.sheet').waitFor({ state: 'detached' });
+  ok(page.url() === url && await popup(page).count() === 0, 'popup, then a sheet: Back closes each, same screen');
+  await shot(page, 'phone-15-after-popup-then-sheet');
+  await ctx.close(); }
+for (const how of ['Back', 'X']) {
+  const { ctx, page } = await open({ size: phone, large: false, ent: S.dec31 });
+  const url = page.url();
+  await page.locator('.tabbar button', { hasText: 'More' }).click();
+  await page.locator('.sheet').waitFor();
+  state.entitlements = S.jan1;                     // the trial ends while the sheet is open
+  await page.waitForTimeout(31_000);
+  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
+  await page.getByText('Pay by 2 Jan, 11:59 pm').waitFor({ timeout: 10_000 });
+  await page.waitForTimeout(1500);
+  ok(await popup(page).count() === 0, `sheet open: popup waits (${how})`);
+  if (how === 'Back') await page.goBack(); else await page.locator('.sheet [data-close]').click();
+  await page.locator('.sheet').waitFor({ state: 'detached' });
+  await popup(page).waitFor({ timeout: 5000 });
+  await page.waitForTimeout(1500);
+  ok(await popup(page).count() === 1, `sheet closed with ${how}: popup opens and stays`);
+  await shot(page, `phone-16-sheet-then-popup-${how}`);
+  await page.goBack(); await popup(page).waitFor({ state: 'detached' });
+  ok(page.url() === url, `sheet then popup (${how}): Back closes the popup, same screen`);
+  await ctx.close();
+}
 
 // A wrong phone clock (months behind, or days ahead) changes nothing: dates and "today" come from the server.
 for (const clock of ['2026-06-01T09:00:00+05:30', '2027-01-09T09:00:00+05:30']) {
