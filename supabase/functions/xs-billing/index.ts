@@ -1,5 +1,5 @@
 // Supabase Edge Function: /functions/v1/xs-billing  (XS Gym subscription billing)
-//   POST { action: 'start', gym_id, plan, cycle, return_url } → { payment_id, url, amount_paise, kind }
+//   POST { action: 'start', gym_id, plan, cycle, return_url, terms_version } → { payment_id, url, amount_paise, kind }
 //        Prices the purchase in the database as the signed-in owner (prepare_saas_checkout),
 //        records it, and makes a Razorpay payment link. The app sends the owner to `url`.
 //        Older app builds send { price } instead of { plan, cycle } (legacy single price).
@@ -15,6 +15,7 @@
 // says it is paid; the browser's word is never trusted. Provisional (draft) prices
 // can only be paid with Razorpay TEST keys. Secrets: RAZORPAY_KEY_ID,
 // RAZORPAY_KEY_SECRET (and RAZORPAY_WEBHOOK_SECRET for the webhook function).
+import { LEGAL } from '../_shared/legal.ts';
 
 const ALLOWED_ORIGINS = ['https://gym.xelorsoft.com', 'https://abzops.github.io', 'http://localhost:5173', 'http://localhost:4173', 'http://localhost:4185'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -101,6 +102,15 @@ async function start(b: Record<string, unknown>, token: string) {
   const mode = razorpayAuth().mode;
   const tiered = typeof b.plan === 'string';
 
+  // 0. The owner ticked the Terms box for the current version: record who, when and which version.
+  let acceptance: string | null = null;
+  if (tiered) {
+    if (b.terms_version !== LEGAL.version) throw new ApiError('XS428: please read and accept the current Terms and Refund Policy before paying', 400);
+    acceptance = await rest('/rest/v1/rpc/accept_saas_terms', {
+      method: 'POST', token, body: JSON.stringify({ p_gym: gym, p_version: LEGAL.version }),
+    }) as string;
+  }
+
   // 1. Permission and price, decided by the database as the owner.
   const p = (tiered
     ? await rest('/rest/v1/rpc/prepare_saas_checkout', {
@@ -120,7 +130,7 @@ async function start(b: Record<string, unknown>, token: string) {
       gym_id: gym, price_code: p.price_code, months: p.months, amount_paise: p.amount_paise, created_by: p.user_id, mode,
       ...(tiered ? {
         plan_version_id: p.plan_version_id, billing_cycle: p.cycle, kind: p.kind,
-        list_price_paise: p.list_price_paise, credit_paise: p.credit_paise ?? 0,
+        list_price_paise: p.list_price_paise, credit_paise: p.credit_paise ?? 0, terms_acceptance_id: acceptance,
       } : {}),
     }),
   }) as Array<{ id: string }>;

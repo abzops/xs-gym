@@ -42,18 +42,30 @@ const post = (body, token = 'owner-jwt') => billing(new Request('https://x.inval
   method: 'POST', headers: { origin: 'https://gym.xelorsoft.com', 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
   body: JSON.stringify(body),
 }));
-const start = { action: 'start', gym_id: GYM, plan: 'growth', cycle: 'monthly', return_url: 'https://gym.xelorsoft.com/g/iron/settings' };
+const { LEGAL } = await import('../../supabase/functions/_shared/legal.ts');
+const start = { action: 'start', gym_id: GYM, plan: 'growth', cycle: 'monthly', return_url: 'https://gym.xelorsoft.com/g/iron/settings', terms_version: LEGAL.version };
+const ACCEPT = '55555555-5555-4555-8555-555555555555';
 
 calls = []; script = {
+  'rpc/accept_saas_terms': () => reply(200, ACCEPT),
   'rpc/prepare_saas_checkout': () => reply(200, prepared),
   '/rest/v1/saas_payments': (c) => c.method === 'POST' ? reply(201, [{ id: PAY }]) : new Response(null, { status: 204 }),
   'api.razorpay.com/v1/payment_links': () => reply(200, { id: 'plink_1', short_url: 'https://rzp.io/i/abc' }),
 };
-let res = await post(start);
+// Terms: no payment without the current version ticked
+let res = await post({ ...start, terms_version: undefined });
+check('start: refused without accepting the Terms, nothing recorded or linked', res.status === 400 && /accept the current Terms/.test((await res.json()).error) && calls.length === 0);
+calls = []; res = await post({ ...start, terms_version: 'old-version' });
+check('start: refused for an old Terms version', res.status === 400 && calls.length === 0);
+calls = [];
+res = await post(start);
 let body = await res.json();
 check('start: returns the Razorpay link', res.status === 200 && body.url === 'https://rzp.io/i/abc' && body.payment_id === PAY);
-check('start: price decided by the database as the owner, first', calls[0].url.endsWith('/rest/v1/rpc/prepare_saas_checkout')
-  && calls[0].headers.authorization === 'Bearer owner-jwt' && calls[0].headers.apikey === 'anon' && calls[0].body.p_plan === 'growth');
+check('start: acceptance recorded first, as the owner, with the current version', calls[0].url.endsWith('/rest/v1/rpc/accept_saas_terms')
+  && calls[0].headers.authorization === 'Bearer owner-jwt' && calls[0].body.p_version === LEGAL.version);
+check('start: payment row points at the acceptance', calls.find((c) => c.url.endsWith('/rest/v1/saas_payments'))?.body.terms_acceptance_id === ACCEPT);
+check('start: price decided by the database as the owner, first', calls[1].url.endsWith('/rest/v1/rpc/prepare_saas_checkout')
+  && calls[1].headers.authorization === 'Bearer owner-jwt' && calls[1].headers.apikey === 'anon' && calls[1].body.p_plan === 'growth');
 const ins = calls.find((c) => c.url.endsWith('/rest/v1/saas_payments') && c.method === 'POST');
 check('start: payment recorded with the service key, test mode, plan version and kind', ins?.headers.authorization === 'Bearer service'
   && ins.body.mode === 'test' && ins.body.plan_version_id === VER && ins.body.kind === 'new' && ins.body.amount_paise === 99900);

@@ -1,0 +1,52 @@
+// Terms and Refund policy pages, and the three links shown before payment.
+// All wording comes from supabase/functions/_shared/legal.ts.
+import { Fragment } from 'react';
+import { Link } from 'react-router';
+import { Logo } from '../../components/ui';
+import { LEGAL } from '../../../supabase/functions/_shared/legal';
+import './legal.css';
+
+/** Full address of a legal page (app pages honour the app's base path). */
+export const legalHref = (k: keyof typeof LEGAL.links) => (LEGAL.links[k].startsWith('http') ? LEGAL.links[k] : `${import.meta.env.BASE_URL}${LEGAL.links[k]}`);
+
+export function LegalLinks() {
+  return (
+    <p className="legal-links">
+      <a href={legalHref('terms')} target="_blank" rel="noopener">Terms</a>
+      <a href={legalHref('refunds')} target="_blank" rel="noopener">Refund and Cancellation Policy</a>
+      <a href={legalHref('privacy')} target="_blank" rel="noopener">Privacy Policy</a>
+    </p>
+  );
+}
+
+/** Plain-text rendering: "## " headings, "- " bullets, blank lines between paragraphs. */
+function Text({ src }: { src: string }) {
+  return (
+    <>
+      {src.split(/\n{2,}/).map((block, i) => {
+        const lines = block.split('\n');
+        return (
+          <Fragment key={i}>
+            {lines.map((l, j) => {
+              if (l.startsWith('## ')) return i === 0 && j === 0 ? <h1 key={j}>{l.slice(3)}</h1> : <h2 key={j}>{l.slice(3)}</h2>;
+              return null;
+            })}
+            {lines.some((l) => l.startsWith('- ')) && <ul>{lines.filter((l) => l.startsWith('- ')).map((l, j) => <li key={j}>{l.slice(2)}</li>)}</ul>}
+            {lines.filter((l) => !l.startsWith('## ') && !l.startsWith('- ')).map((l, j) => <p key={`p${j}`}>{l}</p>)}
+          </Fragment>
+        );
+      })}
+    </>
+  );
+}
+
+export function LegalPage({ doc }: { doc: 'terms' | 'refunds' }) {
+  return (
+    <main className="legal-page">
+      <Link to="/" aria-label="XS Gym home"><Logo width={120} /></Link>
+      <article><Text src={doc === 'terms' ? LEGAL.terms : LEGAL.refundPolicy} /></article>
+      <footer className="muted">Version {LEGAL.version} · {LEGAL.seller.name} · <a href={`mailto:${LEGAL.seller.email}`}>{LEGAL.seller.email}</a> · <LegalLinks /></footer>
+    </main>
+  );
+}
+export default LegalPage;

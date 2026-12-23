@@ -22,6 +22,8 @@ import './billing.css';
 import '../settings/profile.css';
 import { CycleSwitch, PlanCards, taxLine } from './PlanCards';
 import { statusLine } from './status';
+import { LEGAL } from '../../../supabase/functions/_shared/legal';
+import { LegalLinks, legalHref } from '../legal/LegalPage';
 
 const day = (iso: string | null | undefined) => (iso && iso !== 'infinity' ? formatDate(iso.slice(0, 10)) : '');
 
@@ -236,7 +238,7 @@ export function BillingPage() {
               <div className="row"><button className="btn danger" onClick={() => setCancelling(true)}>Cancel subscription</button></div>
             </>
           ) : <p className="terms">There is nothing to cancel.</p>}
-          {pricing.data && <p className="terms"><ShieldCheck size={14} /> {pricing.data.terms.payment_terms} Questions: <a href={`mailto:${pricing.data.terms.support_email}`}>{pricing.data.terms.support_email}</a></p>}
+          {pricing.data && <p className="terms"><ShieldCheck size={14} /> {LEGAL.refundShort} <a href={legalHref('refunds')} target="_blank" rel="noopener">Full refund policy</a>. Questions: <a href={`mailto:${LEGAL.seller.email}`}>{LEGAL.seller.email}</a></p>}
         </section>
       )}
 
@@ -252,11 +254,13 @@ function CheckoutSheet({ plan, cycle, onClose, onScheduled }: { plan: PublicPlan
   const { gym } = useGym();
   const quote = useQuery({ queryKey: ['saas-quote', gym.id, plan.id, cycle], queryFn: () => quoteCheckout(gym.id, plan.id, cycle), retry: false });
   const downgrade = !!quote.error && /smaller plan/.test((quote.error as { message?: string }).message ?? '');
+  // The Terms box always starts empty; no payment without it.
+  const [agreed, setAgreed] = useState(false);
   const pay = useMutation({
     mutationFn: () => {
       const back = new URL(window.location.href);
       back.search = ''; back.hash = '';
-      return startCheckout(gym.id, plan.id, cycle, back.toString());
+      return startCheckout(gym.id, plan.id, cycle, back.toString(), LEGAL.version);
     },
     onSuccess: ({ url }) => { window.location.assign(url); },
   });
@@ -286,8 +290,14 @@ function CheckoutSheet({ plan, cycle, onClose, onScheduled }: { plan: PublicPlan
               : `Runs ${day(q.period_start)} to ${day(q.period_end)}.`}
             {' '}Nothing renews automatically.
           </p>
+          <p className="terms refund-short">{LEGAL.refundShort} <a href={legalHref('refunds')} target="_blank" rel="noopener">Full refund policy</a></p>
+          <LegalLinks />
+          <label className="agree">
+            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+            <span>{LEGAL.acceptLabel}</span>
+          </label>
           {pay.error && <Notice tone="bad">{errorMessage(pay.error)}</Notice>}
-          <button className="btn primary block" onClick={() => pay.mutate()} disabled={pay.isPending}>
+          <button className="btn primary block" onClick={() => pay.mutate()} disabled={pay.isPending || !agreed}>
             <CreditCard size={16} /> {pay.isPending ? 'Opening Razorpay…' : `Pay ${formatINR(q.amount_paise)} with Razorpay`}
           </button>
           <p className="terms" style={{ textAlign: 'center' }}>UPI, card or net banking on Razorpay’s secure page. You come back here afterwards.</p>

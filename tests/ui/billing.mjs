@@ -26,10 +26,30 @@ const cases = [
   ['billing-trial', `${g}/billing`, 'trial', null, async (p) => {
     await p.getByText('Choose a plan').waitFor();
     await p.getByRole('button', { name: 'Choose Growth' }).click();
-    await p.getByRole('button', { name: /Pay ₹999 with Razorpay/ }).waitFor();
-    const ok = (await p.getByText('no trial days are lost').count()) === 1 && (await p.getByText(/Provisional price/).count()) === 0;
+    const payBtn = p.getByRole('button', { name: /Pay ₹999 with Razorpay/ });
+    await payBtn.waitFor();
+    const sheet = p.getByRole('dialog');
+    const terms = sheet.getByRole('checkbox', { name: /agree to the XS Gym Terms/ });
+    // Approved refund text, the three links, and a Terms box that starts empty: no payment without it.
+    const ok = (await p.getByText('no trial days are lost').count()) === 1 && (await p.getByText(/Provisional price/).count()) === 0
+      && (await sheet.getByText(/You had a free trial, so we don't refund if you change your mind/).count()) === 1
+      && (await sheet.getByText(/not refundable once a period has started/).count()) === 0
+      && (await sheet.getByRole('link', { name: 'Terms' }).count()) === 1 && (await sheet.getByRole('link', { name: 'Refund and Cancellation Policy' }).count()) === 1
+      && (await sheet.getByRole('link', { name: 'Privacy Policy' }).getAttribute('href')) === 'https://xelorsoft.com/privacy'
+      && !(await terms.isChecked()) && await payBtn.isDisabled();
+    await sheet.evaluate((el) => el.querySelector('.agree')?.scrollIntoView({ block: 'center' }));
     await p.screenshot({ path: `${outDir}/${p.vp}-billing-checkout.png` });
-    return ok;
+    let sent = null;
+    await p.route('**/functions/v1/xs-billing', async (r) => {
+      if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+      sent = r.request().postDataJSON();
+      return r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ payment_id: 'sp9', url: 'about:blank#paid', amount_paise: 99900, kind: 'new', mode: 'test' }) });
+    });
+    await terms.check();
+    const enabled = await payBtn.isEnabled();
+    await payBtn.click();
+    await p.waitForTimeout(800);
+    return ok && enabled && sent?.action === 'start' && /^2026-12-23-draft/.test(sent?.terms_version ?? '');
   }],
   ['billing-growth', `${g}/billing`, 'growth', null, async (p) => {
     await p.getByText('Change or renew').waitFor();
@@ -61,7 +81,11 @@ const cases = [
   }],
   ['invoice', `${g}/billing/invoice/inv1`, 'growth', null, async (p) => {
     await p.getByText('TEST — NOT A REAL PAYMENT').waitFor();
-    return (await p.getByText('TEST/2026-27/0003').count()) === 1;
+    const text = await p.locator('article.invoice').innerText();
+    // A plain payment receipt, never a tax invoice or a GST line, with the Razorpay payment ID.
+    return (await p.getByText('TEST/2026-27/0003').count()) === 1 && /Payment receipt/i.test(text) && !/tax invoice|cgst|sgst|igst|gstin|taxable/i.test(text)
+      && text.includes('GST not charged. The supplier is not registered under GST.') && text.includes('pay_TEST123')
+      && text.includes('Abhinand, trading as Xelorsoft') && text.includes('It is not for gym membership fees') && /received from/i.test(text);
   }],
   ['admin-overview', 'admin', 'trial', 'owner', async (p) => {
     await p.getByText('Profitability').waitFor();

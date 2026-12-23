@@ -57,10 +57,11 @@ export const ENTITLEMENTS = {
   pilot: ent({ state: 'ACTIVE', effective_state: 'ACTIVE', plan_id: 'pilot', plan_name: 'Pilot', provisional: false, complimentary_until: 'infinity', is_pilot: true, limits: { members: null, staff: null, branches: 1 } }),
 };
 export const state = { entitlements: ENTITLEMENTS.trial, admin: null };
-const invoice = { id: 'inv1', gym_id: gym.id, payment_id: 'sp1', number: 'TEST/2026-27/0003', doc_type: 'receipt', mode: 'test', issued_at: '2026-11-01T06:00:00Z',
+// doc_type tax_invoice on purpose: the app must still show a plain payment receipt (not GST registered).
+const invoice = { id: 'inv1', gym_id: gym.id, payment_id: 'sp1', saas_payments: { payment_id: 'pay_TEST123' }, number: 'TEST/2026-27/0003', doc_type: 'tax_invoice', mode: 'test', issued_at: '2026-11-01T06:00:00Z',
   supplier: { name: 'Xelorsoft', email: 'support@xelorsoft.com', state_code: '32', gst_status: 'unconfirmed' }, customer: { name: 'Iron Temple Kozhikode', phone: '+919876500001', gym: gym.name },
   lines: [{ description: 'XS Gym Growth — 1 month', kind: 'new', amount_paise: 99900 }], subtotal_paise: 99900, credit_paise: 0, taxable_paise: 99900,
-  cgst_paise: 0, sgst_paise: 0, igst_paise: 0, tax_paise: 0, total_paise: 99900, gst_rate_bp: 0, place_of_supply: '32', period_start: '2026-11-01T00:00:00Z',
+  cgst_paise: 7620, sgst_paise: 7620, igst_paise: 0, tax_paise: 15240, total_paise: 99900, gst_rate_bp: 1800, place_of_supply: '32', period_start: '2026-11-01T00:00:00Z',
   period_end: '2026-12-01T00:00:00Z', status: 'paid', refunded_paise: 0 };
 const adminSubs = [
   { gym_id: gym.id, gym: 'Iron Temple Kozhikode', slug: 'iron-temple', phone: '+919876500001', created_at: '2026-11-01T00:00:00Z', owner_email: 'owner@example.com', state: 'ACTIVE', effective_state: 'ACTIVE', plan_id: 'growth', plan_version: 1, cycle: 'monthly', trial_ends_at: null, period_end: '2026-12-01T00:00:00Z', complimentary_until: null, is_pilot: false, cancel_effective_at: null, members: 128, staff: 1, mrr_paise: 99900, last_payment_at: '2026-11-01T06:00:00Z', paid_total_paise: 99900 },

@@ -38,7 +38,7 @@ export type SaasPayment = {
   grants_access: boolean | null; failure_reason: string | null;
 };
 export type Invoice = {
-  id: string; gym_id: string; payment_id: string; number: string; doc_type: 'tax_invoice' | 'receipt'; mode: 'test' | 'live';
+  id: string; gym_id: string; payment_id: string; number: string; saas_payments?: { payment_id: string | null } | null; doc_type: 'tax_invoice' | 'receipt'; mode: 'test' | 'live';
   issued_at: string; supplier: Record<string, string | null>; customer: Record<string, string | null>;
   lines: Array<{ description: string; kind: string; amount_paise: number }>;
   subtotal_paise: number; credit_paise: number; taxable_paise: number; cgst_paise: number; sgst_paise: number; igst_paise: number;
@@ -63,9 +63,9 @@ export const loadEntitlements = (gymId: string) => rpc<Entitlements | null>('gym
 export const loadPricing = () => rpc<Pricing>('public_pricing', {});
 
 /** Makes a Razorpay payment link for a plan; the caller sends the browser to `url`. */
-export const startCheckout = (gymId: string, plan: string, cycle: Cycle, returnUrl: string) =>
+export const startCheckout = (gymId: string, plan: string, cycle: Cycle, returnUrl: string, termsVersion: string) =>
   call<{ payment_id: string; url: string; amount_paise: number; kind: string; mode: 'test' | 'live' }>(
-    { action: 'start', gym_id: gymId, plan, cycle, return_url: returnUrl });
+    { action: 'start', gym_id: gymId, plan, cycle, return_url: returnUrl, terms_version: termsVersion });
 
 /** Asks the server to confirm with Razorpay; applies the payment if it is paid. */
 export const checkSubscriptionPayment = (gymId: string, paymentId: string) =>
@@ -106,7 +106,7 @@ export async function loadInvoices(gymId: string): Promise<Invoice[]> {
   return data as Invoice[];
 }
 export async function loadInvoice(id: string): Promise<Invoice | null> {
-  const { data, error } = await supabase.from('saas_invoices').select('*').eq('id', id).maybeSingle();
+  const { data, error } = await supabase.from('saas_invoices').select('*, saas_payments(payment_id)').eq('id', id).maybeSingle();
   if (error) throw error;
   return data as Invoice | null;
 }

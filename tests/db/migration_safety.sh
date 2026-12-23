@@ -25,11 +25,23 @@ q() { "${PSQL[@]}" -At -c "$1"; }
 
 NEW=20261218120000_saas_subscriptions.sql
 "${PSQL[@]}" -f "$ROOT/tests/db/supabase_shim.sql"
+# Production order: only the migrations before the one under test exist yet.
+# Later migrations (which may depend on it) are applied after the upgrade.
+LATER=()
 for f in "$ROOT"/supabase/migrations/*.sql; do
-  [ "$(basename "$f")" = "$NEW" ] && continue
-  "${PSQL[@]}" -f "$f"
+  b="$(basename "$f")"
+  if [[ "$b" < "$NEW" ]]; then "${PSQL[@]}" -f "$f"; elif [ "$b" != "$NEW" ]; then LATER+=("$f"); fi
 done
-echo "applied production migrations (without $NEW)"
+echo "applied production migrations before $NEW (${#LATER[@]} later ones wait)"
+apply_later() { for f in ${LATER[@]+"${LATER[@]}"}; do "${PSQL[@]}" -1 -f "$f"; done; }
+# Roll back later migrations newest first, as production would before rolling back $NEW.
+rollback_later() {
+  local i; for (( i=${#LATER[@]}-1; i>=0; i-- )); do
+    local down="$ROOT/supabase/rollback/$(basename "${LATER[$i]}" .sql).down.sql"
+    [ -f "$down" ] || { fail "no rollback file for $(basename "${LATER[$i]}")"; continue; }
+    "${PSQL[@]}" -1 -f "$down"
+  done
+}
 
 # --- production-shaped data -------------------------------------------------
 "${PSQL[@]}" <<'SQL'
@@ -95,6 +107,7 @@ ok() { echo "ok   $1"; }
 
 # --- upgrade ----------------------------------------------------------------
 "${PSQL[@]}" -1 -f "$ROOT/supabase/migrations/$NEW"
+apply_later
 [ "$(q "$SNAP")" = "$before_snap" ] && ok "upgrade: gym, member, money and staff rows unchanged" || fail "upgrade changed existing rows"
 after_access=$(q "$ACCESS")
 echo "after upgrade: access $after_access"
@@ -122,6 +135,7 @@ echo "after upgrade: access $after_access"
 before_snap=$(q "$SNAP")
 
 # --- rollback ----------------------------------------------------------------
+rollback_later
 "${PSQL[@]}" -1 -f "$ROOT/supabase/rollback/${NEW%.sql}.down.sql"
 [ "$(q "$SNAP")" = "$before_snap" ] && ok "rollback: gym, member, money and staff rows unchanged" || fail "rollback changed rows"
 [ "$(q "select to_regclass('public.saas_plans') is null and to_regclass('public.saas_prices') is not null")" = "t" ] && ok "rollback: back to the payment-link model" || fail "rollback tables"
@@ -132,6 +146,7 @@ before_snap=$(q "$SNAP")
 
 # --- upgrade again -------------------------------------------------------------
 "${PSQL[@]}" -1 -f "$ROOT/supabase/migrations/$NEW"
+apply_later
 [ "$(q "$SNAP")" = "$before_snap" ] && ok "re-upgrade: rows unchanged" || fail "re-upgrade changed rows"
 [ "$(q "$ACCESS")" = "$before_access" ] && ok "re-upgrade: same access as before" || fail "re-upgrade access: $(q "$ACCESS")"
 echo 'MIGRATION SAFETY PASSED'

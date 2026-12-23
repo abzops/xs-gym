@@ -5,6 +5,17 @@ Versions follow semantic versioning from the first app release.
 
 ## [Unreleased]
 
+### Added — legal text before payment, receipt without GST (23 Dec 2026, legal drafts v2)
+
+- All legal wording, its version and seller details in one file: `supabase/functions/_shared/legal.ts`.
+- Pay sheet: approved short refund text, links to Terms, Refund and Cancellation Policy and Privacy Policy,
+  and a Terms tick box that starts empty; Pay stays disabled until it is ticked.
+- xs-billing refuses a payment unless the current terms version was accepted, and records who, which gym,
+  when and which version (`saas_terms_acceptances`, migration 20261223120000); each payment points at it.
+- Receipt: "Payment receipt", seller "Abhinand, trading as Xelorsoft", Razorpay payment ID,
+  "GST not charged. The supplier is not registered under GST."; never "Tax invoice" or a GST line.
+- `npm run check:legal` fails while any [placeholder] is left; the deploy job runs it before publishing.
+
 ### Changed — three plans approved for sale (18 Dec 2026)
 
 - After a paid plan ends: **3 extra days** with full access, then read-only (was 3 + 7; Abhinand, 23 Dec 2026). Members' own grace days in a gym are unchanged.

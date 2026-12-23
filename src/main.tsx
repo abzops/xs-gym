@@ -35,6 +35,7 @@ const Onboarding = lazy(() => import('./features/onboarding/Onboarding').then((m
 const SettingsPage = lazy(() => pageModules.settings().then((m) => ({ default: m.SettingsPage })));
 const BillingPage = lazy(() => pageModules.billing().then((m) => ({ default: m.BillingPage })));
 const InvoicePage = lazy(() => import('./features/billing/InvoicePage').then((m) => ({ default: m.InvoicePage })));
+const LegalPage = lazy(() => import('./features/legal/LegalPage'));
 const PricingPage = lazy(() => import('./features/pricing/PricingPage').then((m) => ({ default: m.PricingPage })));
 const AdminPage = lazy(() => import('./features/admin/AdminPage').then((m) => ({ default: m.AdminPage })));
 
@@ -123,6 +124,8 @@ const router = createBrowserRouter(
       <Route path="/" element={<Root />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/pricing" element={<Suspense fallback={<Splash />}><PricingPage /></Suspense>} />
+      <Route path="/legal/terms" element={<Suspense fallback={<Splash />}><LegalPage doc="terms" /></Suspense>} />
+      <Route path="/legal/refunds" element={<Suspense fallback={<Splash />}><LegalPage doc="refunds" /></Suspense>} />
       <Route element={<RequireAuth />}>
         <Route path="/admin" element={<Suspense fallback={<Splash />}><AdminPage /></Suspense>} />
         <Route path="/setup" element={<SetupGym />} />

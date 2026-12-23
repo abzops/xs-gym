@@ -117,6 +117,13 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      # Release gate: no publishing while the legal text still has [placeholders].
+      - name: Legal text has no placeholders
+        run: node --experimental-strip-types scripts/check-legal.mjs
       - uses: actions/download-artifact@v4
         with:
           name: dist-cf
