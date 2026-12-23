@@ -12,6 +12,43 @@ import type { MembershipStatus } from '../lib/types';
    pulled up, and on release hands the finger's velocity to the spring,
    projecting the flick to decide between settling and dismissing.
    Wider screens and reduced motion: a centred dialog with a short fade. */
+/** One shared history entry while any sheet is open, so the phone Back gesture closes the top sheet.
+ *  Swapping one sheet for another (table → bill) keeps the entry; it is removed only after the last sheet closes. */
+const sheetHistory = (() => {
+  const stack: (() => void)[] = [];
+  let pushed = false;
+  let pending: number | undefined;
+  const mark = () => { try { window.history.pushState({ ...(window.history.state ?? {}), xsSheet: true }, ''); pushed = true; } catch { /* ignore */ } };
+  const marked = () => !!(window.history.state as { xsSheet?: boolean } | null)?.xsSheet;
+  if (typeof window !== 'undefined') {
+    window.addEventListener('popstate', () => {
+      if (!pushed || marked()) return;
+      pushed = false;
+      const top = stack[stack.length - 1];
+      if (stack.length > 1) mark();       // more sheets below: keep Back working for them
+      top?.();
+    });
+  }
+  return {
+    open(close: () => void) {
+      stack.push(close);
+      if (pending) { clearTimeout(pending); pending = undefined; }
+      if (!pushed) mark();
+      return () => {
+        const i = stack.lastIndexOf(close);
+        if (i >= 0) stack.splice(i, 1);
+        if (stack.length || !pushed) return;
+        pending = window.setTimeout(() => {
+          pending = undefined;
+          if (stack.length || !pushed) return;
+          pushed = false;
+          if (marked()) window.history.back();   // closed from the app: drop our entry (unless the page moved on)
+        }, 80);
+      };
+    },
+  };
+})();
+
 export function Sheet({ title, onClose, onClosing, children, instant = false }: { title: string; onClose: () => void; onClosing?: () => void; children: ReactNode; instant?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
@@ -27,24 +64,30 @@ export function Sheet({ title, onClose, onClosing, children, instant = false }: 
   const done = useRef(false);
   const closeRequested = useRef(false);
   const height = () => ref.current?.offsetHeight || 600;
+  const openedAt = useRef(performance.now());
 
+  // Pages pass a new onClose on every render (the floor re-renders every second for its timers).
+  // Keep the latest in a ref so `close` never changes; otherwise the focus effect below re-runs,
+  // hands focus back to the button that opened the sheet, and Android closes the keyboard mid-typing.
+  const onCloseRef = useRef(onClose); onCloseRef.current = onClose;
+  const onClosingRef = useRef(onClosing); onClosingRef.current = onClosing;
   const finish = useCallback(() => {
     if (done.current) return;
     done.current = true;
-    onClose();
-  }, [onClose]);
+    onCloseRef.current();
+  }, []);
 
   const close = useCallback((velocity = 0) => {
     if (closeRequested.current) return;
     closeRequested.current = true;
-    onClosing?.(); // Stop microphones and pending input before the exit animation.
+    onClosingRef.current?.(); // Stop microphones and pending input before the exit animation.
     if (physical && spring.current) {
       spring.current.to(height(), SPRING.sheet, { velocity, onRest: finish });
     } else {
       setClosing(true);
       setTimeout(finish, 180);
     }
-  }, [physical, finish, onClosing]);
+  }, [physical, finish]);
 
   // Spring in from below before the first paint.
   useLayoutEffect(() => {
@@ -60,19 +103,25 @@ export function Sheet({ title, onClose, onClosing, children, instant = false }: 
     return () => spring.current?.stop();
   }, [physical]);
 
+  // Phone Back gesture: close the top sheet instead of leaving the page.
+  useEffect(() => sheetHistory.open(() => close()), [close]);
+
+  const closeRef = useRef(close); closeRef.current = close;
+  // Once per sheet: focus handling, Escape, and page scroll lock.
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     const first = ref.current?.querySelector<HTMLElement>('input, select, textarea, button:not([data-close])');
     if (window.matchMedia('(pointer: fine)').matches) first?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close();
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && closeRef.current();
     document.addEventListener('keydown', onKey);
     document.body.style.overflow = 'hidden';
     return () => {
       document.removeEventListener('keydown', onKey);
       document.body.style.overflow = '';
-      prev?.focus();
+      // give focus back only to a keyboard/mouse user's control, and never steal it from a field typed in elsewhere
+      if (prev?.isConnected && window.matchMedia('(pointer: fine)').matches) prev.focus({ preventScroll: true });
     };
-  }, [close]);
+  }, []);
 
   const onPointerDown = (e: ReactPointerEvent) => {
     if (!physical || !spring.current || e.pointerType === 'mouse' || (e.target as HTMLElement).closest('button')) return;
@@ -106,7 +155,7 @@ export function Sheet({ title, onClose, onClosing, children, instant = false }: 
   // view-transition stacking context.
   return createPortal(
     <div className={`overlay ${physical ? 'physical' : ''} ${closing ? 'closing' : ''}`}>
-      <div className="backdrop" ref={backdrop} onClick={() => close()} aria-hidden />
+      <div className="backdrop" ref={backdrop} onClick={() => { if (performance.now() - openedAt.current > 400) close(); }} aria-hidden />
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
         <div className="sheet-grab" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
           <span className="handle" aria-hidden />
