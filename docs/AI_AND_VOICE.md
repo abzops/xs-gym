@@ -26,13 +26,22 @@ Every write tool has two steps:
 If the response fails after execution, the action is never re-run; status is
 looked up by idempotency key. Low-confidence transcripts cannot reach step 2.
 
-## 3. Privacy boundary
+## 3. Privacy boundary (as built, 23 Dec 2026)
 
-- Tool results reach the model as **opaque references** (`m_1`, `m_2`) and counts;
-  the UI renders names, phones and amounts locally from the same result.
-- Names go to the model only for disambiguation ("two members named Rahul"),
-  with phone last-4 at most. Restricted notes, health data and full phone numbers
-  never go.
+- Read tools send the model only an allow-list of fields: member name, XS number,
+  status, plan, dates and money; enquiry name, source, status and follow-up date;
+  staff name, role and status. **Never** phone, email, gender, birthday, address,
+  emergency contact, payment reference or free-text notes. Asked for one of those,
+  XS AI opens the member's screen in the app instead.
+- `scrubResult` drops those field names from any tool result, in case a tool forgets.
+- Phone numbers and emails the user types (history too) go to the model as
+  `[phone 1]` / `[email 1]`; our server puts the real value back into tool
+  arguments and the reply. Finding a member by phone runs inside our server.
+- Last safety net: anything that looks like a phone number or email is masked in
+  the full request body sent to every provider, including the backup provider.
+- Code: `supabase/functions/_shared/xs-engine/privacy.ts`. Test:
+  `src/lib/xsAiPrivacy.test.ts` (runs every read tool on marker data and fails if
+  any marker reaches any provider; part of CI).
 - Each provider's current data-use terms (free tiers may allow training on
   prompts) are reviewed before any tenant data is sent. Logged: provider, model,
   tokens, latency, tool name — not prompts by default.

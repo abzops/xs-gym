@@ -5,6 +5,13 @@ Versions follow semantic versioning from the first app release.
 
 ## [Unreleased]
 
+### Security — XS AI privacy (23 Dec 2026)
+
+- XS AI no longer sends members', enquiries' or staff's phone, email, gender, birthday, address, emergency
+  contact, payment references or notes to outside AI providers. Read tools use allow-lists; a deep filter
+  and a final mask on the request body back them up. Typed phones and emails become placeholders and are
+  restored on our server, so "Add member Anu 9876543210" still works.
+
 ### Fixed — Razorpay test mode can no longer give a real gym paid time (19 Nov 2026)
 
 - `gym_subscriptions.billing_test` (Xelorsoft-only; demo gym = true). With test keys,
