@@ -29,6 +29,7 @@ Nothing personal goes to an outside AI company. `privacy.ts` (re-exported by `en
 - **`maskBody(payload)`** builds the JSON sent to every AI provider (backup providers too), masking each string first.
 - **Test:** copy `src/lib/xsAiPrivacy.test.ts` (XS Gym). It runs every read tool on rows full of
   marker values, captures every provider request and fails if one marker appears. Keep it in CI.
+- **History:** drop earlier personal messages (birthday, address, emergency contact, gender…) and the reply after them before the AI call (XS Gym: `withoutPersonalHistory`). Free text can never be caught fully.
 Rule answers never reach an AI at all.
 
 ## Files
