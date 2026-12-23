@@ -42,6 +42,11 @@ Versions follow semantic versioning from the first app release.
   margins, customers, prices, settings, cost model, audit, CSV).
 - Every existing gym grandfathered as a complimentary pilot. Reversible migration with a
   tested rollback. See docs/BILLING.md.
+### Fixed — sheets on phones (23 Dec 2026, from XS Arena via XS Salon)
+
+- The phone Back gesture closes the open sheet instead of leaving the page; closing a sheet with X leaves no extra history step.
+- A sheet keeps the keyboard and the field being typed in when the page behind it refreshes.
+- A tap that lands on the backdrop in the first moment after opening no longer closes the sheet.
 
 ### Fixed — Razorpay test mode can no longer give a real gym paid time (19 Nov 2026)
 
