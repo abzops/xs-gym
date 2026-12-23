@@ -25,8 +25,12 @@ q() { "${PSQL[@]}" -At -c "$1"; }
 
 NEW=20261218120000_saas_subscriptions.sql
 "${PSQL[@]}" -f "$ROOT/tests/db/supabase_shim.sql"
+# Migrations newer than $NEW run after it, in production order (each with its own undo check below).
+LATER=()
 for f in "$ROOT"/supabase/migrations/*.sql; do
-  [ "$(basename "$f")" = "$NEW" ] && continue
+  b="$(basename "$f")"
+  [ "$b" = "$NEW" ] && continue
+  if [[ "$b" > "$NEW" ]]; then LATER+=("$b"); continue; fi
   "${PSQL[@]}" -f "$f"
 done
 echo "applied production migrations (without $NEW)"
@@ -134,4 +138,22 @@ before_snap=$(q "$SNAP")
 "${PSQL[@]}" -1 -f "$ROOT/supabase/migrations/$NEW"
 [ "$(q "$SNAP")" = "$before_snap" ] && ok "re-upgrade: rows unchanged" || fail "re-upgrade changed rows"
 [ "$(q "$ACCESS")" = "$before_access" ] && ok "re-upgrade: same access as before" || fail "re-upgrade access: $(q "$ACCESS")"
+
+# --- later migrations: upgrade → undo → upgrade, nobody's rows or access change -----
+for L in "${LATER[@]}"; do
+  before_l=$(q "$ACCESS")
+  "${PSQL[@]}" -1 -f "$ROOT/supabase/migrations/$L"
+  [ "$(q "$SNAP")" = "$before_snap" ] && ok "$L: rows unchanged" || fail "$L changed rows"
+  [ "$(q "$ACCESS")" = "$before_l" ] && ok "$L: every gym keeps its access" || fail "$L access: $(q "$ACCESS") (was $before_l)"
+  [ -f "$ROOT/supabase/rollback/${L%.sql}.down.sql" ] || fail "$L has no undo script"
+  "${PSQL[@]}" -1 -f "$ROOT/supabase/rollback/${L%.sql}.down.sql"
+  [ "$(q "$SNAP")" = "$before_snap" ] && ok "$L undo: rows unchanged" || fail "$L undo changed rows"
+  [ "$(q "$ACCESS")" = "$before_l" ] && ok "$L undo: every gym keeps its access" || fail "$L undo access"
+  "${PSQL[@]}" -1 -f "$ROOT/supabase/migrations/$L"
+  [ "$(q "$ACCESS")" = "$before_l" ] && ok "$L re-applied: same access" || fail "$L re-apply access"
+done
+if printf '%s\n' "${LATER[@]}" | grep -q trial_pay_by; then
+  [ "$(q "select count(*) from public.gym_subscriptions where trial_pay_by is not null")" = "0" ] \
+    && ok "trial_pay_by: empty for every existing gym" || fail "trial_pay_by set for some gym"
+fi
 echo 'MIGRATION SAFETY PASSED'
