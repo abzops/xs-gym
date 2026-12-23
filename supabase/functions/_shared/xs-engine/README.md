@@ -29,7 +29,11 @@ Nothing personal goes to an outside AI company. `privacy.ts` (re-exported by `en
 - **`maskBody(payload)`** builds the JSON sent to every AI provider (backup providers too), masking each string first.
 - **Test:** copy `src/lib/xsAiPrivacy.test.ts` (XS Gym). It runs every read tool on rows full of
   marker values, captures every provider request and fails if one marker appears. Keep it in CI.
-- **History:** drop earlier personal messages (birthday, address, emergency contact, gender…) and the reply after them before the AI call (XS Gym: `withoutPersonalHistory`). Free text can never be caught fully.
+- **History:** drop earlier personal messages (birthday, address, emergency contact, gender…) and the reply after them before the AI call (`withoutPersonalHistory`). Free text can never be caught fully.
+- **Personal messages:** `answer()` itself stops a message about birthday, address, emergency contact or gender
+  (`isPersonalMessage`) before any rule or AI. Each app must give `personal`, which opens the person's screen.
+- **Model calls:** use only `requestLlmWithFailover` (`model.ts`). It masks every request, so no app can forget it.
+
 Rule answers never reach an AI at all.
 
 ## Files
@@ -37,7 +41,8 @@ Rule answers never reach an AI at all.
 |---|---|
 | `text.ts` | `normalize`, `has`, `isQuestion`, `minutesIn`, `rupeesIn`, `methodIn`, `phoneIn`, `leftover` |
 | `engine.ts` | `said`, `answer`, types `Rule`, `RuleOutcome`, `EngineDeps`, `Card`; re-exports the privacy filter |
-| `privacy.ts` | `pick`, `scrubResult`, `hideContacts`, `restore`, `maskBody`, `PERSONAL_KEYS` |
+| `privacy.ts` | `pick`, `scrubResult`, `hideContacts`, `restore`, `maskBody`, `PERSONAL_KEYS`, `isPersonalMessage`, `withoutPersonalHistory` |
+| `model.ts` | `requestLlmWithFailover`, `LlmProvider`, `ApiError` |
 
 ## What each app brings
 | | XS Gym (done) | XS Arena | XS Salon |

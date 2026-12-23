@@ -4,6 +4,13 @@ All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.
 Versions follow semantic versioning from the first app release.
 
 ## [Unreleased]
+
+### Changed — XS AI engine: privacy and AI calls are now shared (23 Dec 2026)
+
+- The check for birthday, address, emergency contact and gender, the history filter and the AI
+  provider calls moved from `xs-ai/agent.ts` to `_shared/xs-engine`, so XS Arena and XS Salon get them too.
+- The engine itself stops a personal message before any rule or AI model sees it.
+- "Anu's birthday is 5 May" now opens Anu's Edit form (the month was read as part of the name).
 All notable changes. Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow semantic versioning from the first app release.
 
@@ -52,6 +59,13 @@ Versions follow semantic versioning from the first app release.
   margins, customers, prices, settings, cost model, audit, CSV).
 - Every existing gym grandfathered as a complimentary pilot. Reversible migration with a
   tested rollback. See docs/BILLING.md.
+
+### Security — XS AI privacy (23 Dec 2026)
+
+- XS AI no longer sends members', enquiries' or staff's phone, email, gender, birthday, address, emergency
+  contact, payment references or notes to outside AI providers. Read tools use allow-lists; a deep filter
+  and a final mask on the request body back them up. Typed phones and emails become placeholders and are
+  restored on our server, so "Add member Anu 9876543210" still works.
 
 ### Fixed — Razorpay test mode can no longer give a real gym paid time (19 Nov 2026)
 

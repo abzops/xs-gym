@@ -46,9 +46,16 @@ describe('engine flow', () => {
     const count = vi.fn(async () => {});
     const ai = vi.fn(async () => ({ reply: 'from AI' }));
     const d: EngineDeps<C> = { rules, ctx: { can: true }, allowed: (_t, c) => c.can, prepare: async () => ({ args: { a: 1 }, title: 'Pay', titleMl: 'Pay', lines: ['x'] }),
-      ai, count, help: () => 'help', newId: () => 'card-1', ...over };
+      ai, count, personal: async () => ({ reply: 'open the screen' }), help: () => 'help', newId: () => 'card-1', ...over };
     return { count, ai, d };
   };
+  it('stops a personal message before any rule or AI, in every app', async () => {
+    for (const text of ['pay Anu, her birthday is 5 May', 'Save address 12 Rose Villa', 'അനുവിന്റെ വിലാസം മാറ്റൂ']) {
+      const { ai, d } = deps();
+      expect(await answer(said(text, 'en'), d)).toMatchObject({ source: 'rules', rule: 'personal', reply: 'open the screen' });
+      expect(ai).not.toHaveBeenCalled();
+    }
+  });
   it('answers with a rule and never calls the AI', async () => {
     const { d, ai, count } = deps();
     expect(await answer(said('Hi', 'en'), d)).toEqual({ source: 'rules', rule: 'hi', reply: 'Hello' });

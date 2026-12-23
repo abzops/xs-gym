@@ -243,4 +243,12 @@ describe('QA G7 (23 Dec): every QA sentence', () => {
     expect(h.sent).toHaveLength(1);
     expect(h.sent[0]).not.toContain('rahul@x.in');
   });
+
+  it('a birthday with an English month still opens the right member', async () => {
+    const h = harness(() => ({ role: 'assistant', content: 'should not be called' }));
+    const out = await runAgent({ gym_id: GYM, lang: 'en', messages: [{ role: 'user', content: "Rahul Krishnan's birthday is 5 May 1995" }] }, h.env);
+    expect(h.sent).toHaveLength(0);
+    expect(out.navigate).toBe(`members/${MEMBER.id}?edit=1`);
+    expect(h.rest.some((u) => u.includes('member_overview') && /may/i.test(u))).toBe(false);
+  });
 });

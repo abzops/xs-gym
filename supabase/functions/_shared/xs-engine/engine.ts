@@ -13,7 +13,9 @@
 // own rules and tools. See README.md.
 import { MALAYALAM, isQuestion, normalize } from './text.ts';
 // Privacy filter: every app's AI path must use it (see README.md).
-export { PERSONAL_KEYS, hideContacts, maskBody, maskText, pick, restore, scrubResult } from './privacy.ts';
+export { PERSONAL_KEYS, hideContacts, isPersonalMessage, maskBody, maskText, pick, restore, scrubResult, withoutPersonalHistory } from './privacy.ts';
+export { ApiError, requestLlmWithFailover, type LlmProvider } from './model.ts';
+import { isPersonalMessage } from './privacy.ts';
 
 export type Lang = 'en' | 'ml';
 export type Json = Record<string, unknown>;
@@ -58,6 +60,9 @@ export type EngineDeps<C> = {
   allowed: (tool: string, ctx: C) => boolean;
   /** The AI path, used only when no rule understood the message. Returns null when no AI is set up. */
   ai: () => Promise<Omit<EngineAnswer, 'source'> | null>;
+  /** Answers a message about birthday, address, emergency contact or gender: open the person's screen in the app.
+   *  Required: the engine never gives such a message to the AI. */
+  personal: () => Promise<Omit<EngineAnswer, 'source'>>;
   /** Counts one answer for this tenant and month. Must never throw (counting must not block an answer). */
   count: (kind: UsageKind) => Promise<void>;
   /** Shown when no rule matches and there is no AI. */
@@ -81,6 +86,11 @@ const ask = (lang: Lang, n: number) =>
 
 /** Runs one message through the rules, then (only if needed) the AI. */
 export async function answer<C>(s: Said, d: EngineDeps<C>): Promise<EngineAnswer> {
+  // Before anything else, so neither a rule nor the AI ever sees a personal message.
+  if (isPersonalMessage(s.raw)) {
+    await d.count('rules');
+    return { source: 'rules', rule: 'personal', ...(await d.personal()) };
+  }
   for (const rule of d.rules) {
     let out: RuleOutcome | null;
     try { out = await rule.match(s, d.ctx); } catch { out = null; } // a broken rule never blocks the AI path

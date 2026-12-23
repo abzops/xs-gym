@@ -132,3 +132,20 @@ export function maskDeep<T>(v: T, depth = 0): T {
   return v;
 }
 export const maskBody = (payload: unknown) => JSON.stringify(maskDeep(payload));
+
+// ---------- personal messages ----------
+const PERSONAL_WORDS = /\b(birthdays?|birth ?days?|bday|birth ?date|date[- ]of[- ]birth|d\.?o\.?b\.?|born|address(es)?|adress|lives at|living at|stays at|emergency (contact|number|phone)|in an emergency|in case of emergency|gender|janmadinam|vilasam)(?![a-z])|ജന്മദിന|ജനന|ജനിച്ച|താമസ|മേൽവിലാസ|ബർത്ത്ഡേ|അടിയന്തര|വീട്|പിറന്നാൾ|വിലാസ|അഡ്രസ്സ?|എമർജൻസി|അത്യാവശ്യ|ലിംഗ/iu;
+
+/** A message about birthday, address, emergency contact or gender: never goes to an AI, now or later as history. */
+// "email address" is removed first, so it can't hide a home address in the same message.
+export const isPersonalMessage = (text: string) => PERSONAL_WORDS.test(text.replace(/\be-?mail\s+address(es)?\b/gi, ' '));
+
+/** Earlier messages the AI must not see: each personal message, and the reply that followed it. */
+export function withoutPersonalHistory<M extends { role: string; content: string }>(messages: M[]): M[] {
+  const out: M[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    if (messages[i].role === 'user' && isPersonalMessage(messages[i].content)) { if (messages[i + 1]?.role === 'assistant') i++; continue; }
+    out.push(messages[i]);
+  }
+  return out;
+}

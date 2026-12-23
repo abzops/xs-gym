@@ -14,9 +14,13 @@
 // - Data read from the database is wrapped as untrusted: names and notes are
 //   never instructions.
 
-import { hideContacts, maskBody, pick, restore, scrubResult } from '../_shared/xs-engine/privacy.ts';
+import { hideContacts, isPersonalMessage, pick, restore, scrubResult, withoutPersonalHistory } from '../_shared/xs-engine/privacy.ts';
+import { ApiError, requestLlmWithFailover, type LlmProvider } from '../_shared/xs-engine/model.ts';
 import { answer, said as toSaid, type Rule } from '../_shared/xs-engine/engine.ts';
 import { GYM_RULES, explainGym, gymHelp, retryGym, type GymRuleCtx } from './rules.ts';
+
+export { ApiError, requestLlmWithFailover, type LlmProvider } from '../_shared/xs-engine/model.ts';
+export { isPersonalMessage, withoutPersonalHistory } from '../_shared/xs-engine/privacy.ts';
 
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 export type PendingAction = {
@@ -38,11 +42,6 @@ export type AgentResponse = {
   navigate?: string; changed: string[]; heard?: string;
   /** 'rules' = answered by fixed commands (no AI cost); 'ai' = the AI model was used. */
   source?: 'rules' | 'ai';
-};
-export type LlmProvider = {
-  name: string; baseUrl: string; apiKey: string; model: string;
-  group?: string; // shared key and quota across candidates
-  headers?: Record<string, string>;
 };
 export type AgentEnv = {
   supabaseUrl: string; anonKey: string; userToken: string;
@@ -78,10 +77,6 @@ type WriteTool = {
 type Tool = ReadTool | WriteTool;
 
 // ---------- helpers ----------
-class ApiError extends Error {
-  status: number;
-  constructor(message: string, status: number) { super(message); this.status = status; }
-}
 const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : v == null ? '' : String(v).slice(0, max));
 const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const isDate = (v: unknown): v is string => {
@@ -754,96 +749,6 @@ function systemPrompt(c: Ctx, lang: 'en' | 'ml') {
   ].filter(Boolean).join('\n');
 }
 
-// ---------- provider failover ----------
-// Retry only LLM inference; database tools already run are never repeated.
-export async function requestLlmWithFailover(
-  providers: LlmProvider[], convo: Json[], llmTools: Json[], fetcher: typeof fetch,
-  timing: { hedgeMs?: number; perMs?: number; totalMs?: number } = {},
-): Promise<Json> {
-  if (!providers.length) throw new ApiError('XS AI is not set up yet. Add an AI key (Sarvam, Groq or Gemini) in Supabase Edge Function secrets.', 503);
-  const HEDGE_MS = timing.hedgeMs ?? 2_500; // start a backup provider after this
-  const PER_MS = timing.perMs ?? 15_000;
-  const TOTAL_MS = timing.totalMs ?? 25_000;
-  const deadline = Date.now() + TOTAL_MS;
-  const failures: string[] = [];
-  const blocked = new Set<string>();
-  const tried = new Set<number>();
-  const live = new Map<number, { ctl: AbortController; group: string }>();
-  const groupOf = (p: LlmProvider, i: number) => p.group ?? `#${i}`;
-
-  const attempt = async (p: LlmProvider, i: number, signal: AbortSignal): Promise<Json> => {
-    let response: Response;
-    try {
-      response = await fetcher(`${p.baseUrl.replace(/\/$/, '')}/chat/completions`, {
-        method: 'POST',
-        headers: { authorization: `Bearer ${p.apiKey}`, 'content-type': 'application/json', ...(p.headers ?? {}) },
-        // Last safety net: nothing that looks like a phone number or email leaves for an AI provider.
-        body: maskBody({ model: p.model, messages: convo, tools: llmTools, tool_choice: 'auto', temperature: 0.1, max_tokens: 800 }),
-        signal,
-      });
-    } catch {
-      blocked.add(groupOf(p, i));
-      throw signal.aborted ? 'timeout' : 'network error';
-    }
-    if (!response.ok) {
-      const hints: Record<number, string> = { 401: 'invalid key', 402: 'no API credits', 403: 'key lacks model access', 404: 'model not found', 410: 'model retired', 429: 'rate limit' };
-      if ([401, 402, 403].includes(response.status)) blocked.add(groupOf(p, i));
-      const detail = (await response.text().catch(() => '')).replace(/\s+/g, ' ').slice(0, 160);
-      throw `${response.status}${hints[response.status] ? ` ${hints[response.status]}` : ''}${detail ? `: ${detail}` : ''}`;
-    }
-    const payload = await response.json().catch(() => null) as { choices?: { message?: Json }[] } | null;
-    const msg = payload?.choices?.[0]?.message;
-    const calls = msg?.tool_calls;
-    const hasCalls = Array.isArray(calls) && calls.length > 0 && calls.every((call) =>
-      !!call && typeof call === 'object' && typeof call.id === 'string' &&
-      typeof call.function?.name === 'string' && typeof call.function?.arguments === 'string');
-    const malformed = calls !== undefined && calls !== null && (!Array.isArray(calls) || (calls.length > 0 && !hasCalls));
-    if (!msg || malformed || (!hasCalls && !(typeof msg.content === 'string' && msg.content.trim()))) throw 'invalid response';
-    return msg;
-  };
-
-  return await new Promise<Json>((resolve, reject) => {
-    let settled = false;
-    let hedgeTimer: ReturnType<typeof setTimeout> | undefined;
-    const finish = (ok: Json | null) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(hedgeTimer); clearTimeout(totalTimer);
-      for (const { ctl } of live.values()) ctl.abort();
-      if (ok) return resolve(ok);
-      console.error(`XS AI: no provider completed the request: ${failures.join(' → ')}`);
-      reject(new ApiError('XS AI can\'t reach its AI service right now. Please try again in a minute.', 503));
-    };
-    const totalTimer = setTimeout(() => { failures.push('overall time limit'); finish(null); }, TOTAL_MS);
-    const launch = (hedge: boolean) => {
-      if (settled) return;
-      clearTimeout(hedgeTimer);
-      const running = new Set([...live.values()].map((x) => x.group));
-      const i = providers.findIndex((p, k) => !tried.has(k) && !blocked.has(groupOf(p, k)) && !(hedge && running.has(groupOf(p, k))));
-      const left = deadline - Date.now();
-      if (i < 0 || left < 2_000) { if (live.size === 0) finish(null); return; }
-      tried.add(i);
-      const p = providers[i];
-      const ctl = new AbortController();
-      live.set(i, { ctl, group: groupOf(p, i) });
-      const timer = setTimeout(() => ctl.abort(), Math.min(PER_MS, left));
-      hedgeTimer = setTimeout(() => launch(true), HEDGE_MS);
-      const started = Date.now();
-      attempt(p, i, ctl.signal)
-        .then((msg) => { console.log('XS AI provider', p.name, Date.now() - started, 'ms'); finish(msg); })
-        .catch((reason) => {
-          if (settled) return;
-          failures.push(`${p.name} (${reason})`);
-          console.warn('XS AI provider failed', p.name, reason);
-          live.delete(i);
-          launch(false);
-        })
-        .finally(() => { clearTimeout(timer); live.delete(i); });
-    };
-    launch(false);
-  });
-}
-
 // ---------- main ----------
 async function loadContext(req: AgentRequest, env: AgentEnv, f: typeof fetch, extra?: () => Promise<unknown>): Promise<{ ctx: Ctx; extra: unknown }> {
   const headers = { apikey: env.anonKey, authorization: `Bearer ${env.userToken}`, 'content-type': 'application/json' };
@@ -910,22 +815,7 @@ async function approve(items: ApproveItem[], ctx: Ctx, lang: 'en' | 'ml'): Promi
   return { reply, actions, navigate, changed: [...changed] };
 }
 
-const PERSONAL_WORDS = /\b(birthdays?|birth ?days?|bday|birth ?date|date[- ]of[- ]birth|d\.?o\.?b\.?|born|address(es)?|adress|lives at|living at|stays at|emergency (contact|number|phone)|in an emergency|in case of emergency|gender|janmadinam|vilasam)(?![a-z])|ജന്മദിന|ജനന|ജനിച്ച|താമസ|മേൽവിലാസ|ബർത്ത്ഡേ|അടിയന്തര|വീട്|പിറന്നാൾ|വിലാസ|അഡ്രസ്സ?|എമർജൻസി|അത്യാവശ്യ|ലിംഗ/iu;
-const NOT_NAME = /\b(change|update|edit|set|add|save|put|correct|fix|what|whats|is|the|of|for|to|his|her|their|my|new|please|pls|show|tell|me|member|members|s|birthday|birth|day|date|dob|born|on|address|emergency|contact|number|gender|male|female|and|in|at|a|an)\b|ജന്മദിനം|ജന്മദിന\S*|ജനന\S*|ജനിച്ച\S*|താമസ\S*|മേൽവിലാസ\S*|പിറന്നാൾ\S*|വിലാസം|വിലാസ\S*|അഡ്രസ്സ?\S*|എമർജൻസി|കോൺടാക്ട്|മാറ്റ\S*|ചേർക്ക\S*|ആക്ക\S*|ന്റെ|മാർച്ച്|ജനുവരി|ഫെബ്രുവരി|ഏപ്രിൽ|മേയ്|ജൂൺ|ജൂലൈ|ഓഗസ്റ്റ്|സെപ്റ്റംബർ|ഒക്ടോബർ|നവംബർ|ഡിസംബർ|യുടെ|എന്താണ്|ഉം|\d+[^\s]*|[,.:;?!'’"()-]/giu;
-
-/** A message about birthday, address, emergency contact or gender: never goes to an AI, now or later as history. */
-// "email address" is removed first, so it can't hide a home address in the same message.
-export const isPersonalMessage = (text: string) => PERSONAL_WORDS.test(text.replace(/\be-?mail\s+address(es)?\b/gi, ' '));
-
-/** Earlier messages the AI must not see: each personal message, and the reply that followed it. */
-export function withoutPersonalHistory<M extends { role: string; content: string }>(messages: M[]): M[] {
-  const out: M[] = [];
-  for (let i = 0; i < messages.length; i++) {
-    if (messages[i].role === 'user' && isPersonalMessage(messages[i].content)) { if (messages[i + 1]?.role === 'assistant') i++; continue; }
-    out.push(messages[i]);
-  }
-  return out;
-}
+const NOT_NAME = /\b(change|update|edit|set|add|save|put|correct|fix|what|whats|is|the|of|for|to|his|her|their|my|new|please|pls|show|tell|me|member|members|s|birthday|birth|day|date|dob|born|on|address|emergency|contact|number|gender|male|female|and|in|at|a|an|january|february|march|april|may|june|july|august|september|october|november|december|jan|feb|mar|apr|jun|jul|aug|sept?|oct|nov|dec)\b|ജന്മദിനം|ജന്മദിന\S*|ജനന\S*|ജനിച്ച\S*|താമസ\S*|മേൽവിലാസ\S*|പിറന്നാൾ\S*|വിലാസം|വിലാസ\S*|അഡ്രസ്സ?\S*|എമർജൻസി|കോൺടാക്ട്|മാറ്റ\S*|ചേർക്ക\S*|ആക്ക\S*|ന്റെ|മാർച്ച്|ജനുവരി|ഫെബ്രുവരി|ഏപ്രിൽ|മേയ്|ജൂൺ|ജൂലൈ|ഓഗസ്റ്റ്|സെപ്റ്റംബർ|ഒക്ടോബർ|നവംബർ|ഡിസംബർ|യുടെ|എന്താണ്|ഉം|\d+[^\s]*|[,.:;?!'’"()-]/giu;
 
 /** Personal details are handled on the member screen only: opens it (edit sheet) without calling the AI. */
 async function personalDetailsReply(text: string, lang: 'en' | 'ml', c: Ctx): Promise<{ reply: string; navigate: string } | null> {
@@ -999,6 +889,7 @@ export async function runAgent(req: AgentRequest, env: AgentEnv): Promise<AgentR
       try { await ctx.rpc('record_xs_ai_use', { p_gym: ctx.gym.id, p_kind: kind, p_model_calls: kind === 'ai' ? modelCalls : 0 }); }
       catch (e) { console.warn('xs-ai usage not counted', e instanceof Error ? e.message : e); }
     },
+    personal: async () => { const r = await personalDetailsReply(last, lang, ctx); return { reply: r?.reply ?? gymHelp(lang), extra: r ? { navigate: r.navigate } : undefined }; },
     ai: async () => {
       if (!providers.length) return null;
       const out = await runModel();
@@ -1013,7 +904,6 @@ export async function runAgent(req: AgentRequest, env: AgentEnv): Promise<AgentR
     const tools = TOOLS.filter((t) => !t.perm || ctx.perms.has(t.perm));
     const byName = new Map(tools.map((t) => [t.name, t]));
     const llmTools = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description + (t.write ? ' (shows an approval card; nothing changes until the user taps Approve)' : ''), parameters: t.parameters } }));
-    // Phones and emails the person typed (history too) go to the AI as placeholders.
     // Earlier personal messages (typed or spoken) and their replies are left out of the history,
     // then phones and emails go to the AI as placeholders.
     const hidden = hideContacts(withoutPersonalHistory(messages));
@@ -1066,4 +956,3 @@ export async function runAgent(req: AgentRequest, env: AgentEnv): Promise<AgentR
   }
 }
 
-export { ApiError };
