@@ -125,7 +125,7 @@ describe('XS AI privacy: nothing personal goes to an AI provider', () => {
 describe('phone formats (review 23 Dec)', () => {
   it.each([
     ['(98765) 43210'], ['98765.43210'], ['Anu-9876543210'], ['phone9876543210'], ['0484 2345678'], ['+971501234567'], ['+91 98765-43210'],
-    ['൯൮൭൬൫൪൩൨൧൦'], ['ring\n9876543210'], ['tab\t9876543210'],
+    ['൯൮൭൬൫൪൩൨൧൦'], ['ring\n9876543210'], ['tab\t9876543210'], ['0091 98765 43210'],
   ])('masks %s', (raw) => {
     expect(maskText(raw)).toContain('[phone hidden]');
     expect(maskText(raw).replace(/\D/g, '')).toBe('');
@@ -150,7 +150,7 @@ describe('phone formats (review 23 Dec)', () => {
 describe('birthday, address, emergency contact and gender stay on the member screen', () => {
   it.each([
     ["Change Rahul's birthday to 1990-01-02", 'en'], ['update Rahul address to MG Road Kochi', 'en'], ['Rahul emergency contact is his father 9123400009', 'en'],
-    ['set Rahul gender to male', 'en'], ['രാഹുലിന്റെ വിലാസം മാറ്റണം', 'ml'], ['Rahul ന്റെ ജന്മദിനം 2 ജനുവരി', 'ml'],
+    ['set Rahul gender to male', 'en'], ['Rahul was born on 2 Jan 1990', 'en'], ['Rahul lives at 12 Rose Villa Aluva', 'en'], ['in an emergency call Rahul father', 'en'], ['രാഹുലിന്റെ വിലാസം മാറ്റണം', 'ml'], ['Rahul ന്റെ ജന്മദിനം 2 ജനുവരി', 'ml'],
   ])('%s → member edit screen, no AI call', async (text, lang) => {
     const h = harness(() => { throw new Error('the AI must not be called'); });
     const out = await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: text }] }, h.env);
@@ -167,5 +167,23 @@ describe('birthday, address, emergency contact and gender stay on the member scr
       expect(props).not.toEqual(expect.arrayContaining(['gender']));
       for (const f of ['gender', 'date_of_birth', 'address', 'emergency_contact']) expect(props).not.toContain(f);
     }
+  });
+});
+
+describe('personal messages never reach the AI later as history', () => {
+  it('two messages in a row: the address one is stopped, then the next ordinary one carries no trace of it', async () => {
+    const h = harness(() => ({ role: 'assistant', content: 'Rahul owes ₹500.' }));
+    const first = await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'Set Rahul address to 12 Rose Villa Aluva' }] }, h.env);
+    expect(h.sent).toHaveLength(0);
+    // The app sends the conversation back as history with the next message (typed or the text of a voice message).
+    const out = await runAgent({ gym_id: GYM, messages: [
+      { role: 'user', content: 'Set Rahul address to 12 Rose Villa Aluva' }, { role: 'assistant', content: first.reply },
+      { role: 'user', content: 'Rahul was born on 1911-11-11' }, { role: 'assistant', content: 'Opened Rahul Krishnan\'s details.' },
+      { role: 'user', content: 'how much does Rahul owe?' }] }, h.env);
+    expect(out.reply).toBe('Rahul owes ₹500.');
+    expect(h.sent).toHaveLength(1);
+    expect(h.sent[0]).not.toMatch(/Rose Villa|Aluva|1911-11-11/i);
+    const chat = (JSON.parse(h.sent[0]).messages as { role: string; content: string }[]).filter((m) => m.role !== 'system');
+    expect(chat).toEqual([{ role: 'user', content: 'how much does Rahul owe?' }]);
   });
 });

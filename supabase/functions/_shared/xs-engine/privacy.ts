@@ -15,8 +15,8 @@
 type Json = Record<string, unknown>;
 
 const SEP = String.raw`[\s.\-()\u00a0]{0,2}`;
-/** Indian mobile: optional +91 / 91 / 0, then 10 digits from 6-9, with spaces, dots, dashes or brackets between digits. */
-const MOBILE = new RegExp(String.raw`(?:\+?\(?91\)?${SEP}|0${SEP})?\(?[6-9](?:${SEP}\d){9}`, 'g');
+/** Indian mobile: optional +91 / 0091 / 91 / 0, then 10 digits from 6-9, with spaces, dots, dashes or brackets between digits. */
+const MOBILE = new RegExp(String.raw`(?:(?:\+|00)?\(?91\)?${SEP}|0${SEP})?\(?[6-9](?:${SEP}\d){9}`, 'g');
 /** Indian landline: 0 + area code + number, 10-11 digits in all ("0484 2345678"). */
 const LANDLINE = new RegExp(String.raw`\(?0\d{2,4}\)?${SEP}\d(?:${SEP}\d){5,7}`, 'g');
 /** International: "+" and 8-15 digits ("+971501234567", "+44 20 7946 0958"). */
@@ -42,7 +42,7 @@ export function findPhones(text: string): { start: number; end: number; digits: 
     }
   };
   take(INTL, (d, m) => m.trimStart().startsWith('+') && d.length >= 8 && d.length <= 15);
-  take(MOBILE, (d) => /^(?:91|0)?[6-9]\d{9}$/.test(d));
+  take(MOBILE, (d) => /^(?:0091|91|0)?[6-9]\d{9}$/.test(d));
   take(LANDLINE, (d) => d.length >= 10 && d.length <= 11 && d.startsWith('0'));
   return found.sort((a, b) => a.start - b.start);
 }
@@ -99,7 +99,7 @@ export function hideContacts<M extends { content: string }>(messages: M[]): { me
     let out = '', at = 0;
     for (const p of findPhones(t)) {
       // An Indian mobile is restored as its 10 digits; anything else as its digits (with + for abroad).
-      const mobile = /^(?:91|0)?([6-9]\d{9})$/.exec(p.digits)?.[1];
+      const mobile = /^(?:0091|91|0)?([6-9]\d{9})$/.exec(p.digits)?.[1];
       const value = mobile ?? (t.slice(p.start, p.end).includes('+') ? `+${p.digits}` : p.digits);
       out += t.slice(at, p.start) + holder('phone', value, value); at = p.end;
     }

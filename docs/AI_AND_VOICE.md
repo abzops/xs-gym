@@ -41,7 +41,12 @@ looked up by idempotency key. Low-confidence transcripts cannot reach step 2.
   the full request body sent to every provider, including the backup provider.
 - Birthday, address, emergency contact and gender are never taken by XS AI tools.
   When a message is about them, XS AI opens the member's Edit screen without
-  calling any AI model (English and Malayalam).
+  calling any AI model (English and Malayalam). Such messages (birthday, born,
+  address, lives at, emergency contact, in an emergency, gender) and the reply after
+  them are also removed from the history sent with later messages, typed or spoken.
+- **Limit:** free text can never be caught fully. A detail typed in an unusual way
+  (for example an address with no trigger word) can still reach the AI. The filters
+  above reduce this; they cannot rule it out.
 - **Voice:** spoken audio is sent to **Sarvam** to turn speech into text. So a
   phone number or any detail that staff *say aloud* reaches Sarvam. The text that
   comes back is then filtered like typed text before any AI model sees it.

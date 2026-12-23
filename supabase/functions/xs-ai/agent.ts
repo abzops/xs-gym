@@ -900,12 +900,25 @@ async function approve(items: ApproveItem[], ctx: Ctx, lang: 'en' | 'ml'): Promi
   return { reply, actions, navigate, changed: [...changed] };
 }
 
-const PERSONAL_WORDS = /\b(birthday|birth ?day|date of birth|dob|address|emergency contact|emergency number|gender)\b|ജന്മദിന|ജനന|പിറന്നാൾ|വിലാസ|അഡ്രസ്സ?|എമർജൻസി|അത്യാവശ്യ|ലിംഗ/iu;
+const PERSONAL_WORDS = /\b(birthday|birth ?day|date of birth|dob|born|address|lives at|living at|stays at|emergency contact|emergency number|in an emergency|in case of emergency|gender)\b|ജന്മദിന|ജനന|പിറന്നാൾ|വിലാസ|അഡ്രസ്സ?|എമർജൻസി|അത്യാവശ്യ|ലിംഗ/iu;
 const NOT_NAME = /\b(change|update|edit|set|add|save|put|correct|fix|what|whats|is|the|of|for|to|his|her|their|my|new|please|pls|show|tell|me|member|members|s|birthday|birth|day|date|dob|born|on|address|emergency|contact|number|gender|male|female|and|in|at|a|an)\b|ജന്മദിനം|ജന്മദിന\S*|ജനന\S*|പിറന്നാൾ\S*|വിലാസം|വിലാസ\S*|അഡ്രസ്സ?\S*|എമർജൻസി|കോൺടാക്ട്|മാറ്റ\S*|ചേർക്ക\S*|ആക്ക\S*|ന്റെ|യുടെ|എന്താണ്|ഉം|\d+[^\s]*|[,.:;?!'’"()-]/giu;
+
+/** A message about birthday, address, emergency contact or gender: never goes to an AI, now or later as history. */
+export const isPersonalMessage = (text: string) => PERSONAL_WORDS.test(text) && !/\bemail address\b/i.test(text);
+
+/** Earlier messages the AI must not see: each personal message, and the reply that followed it. */
+export function withoutPersonalHistory<M extends { role: string; content: string }>(messages: M[]): M[] {
+  const out: M[] = [];
+  for (let i = 0; i < messages.length; i++) {
+    if (messages[i].role === 'user' && isPersonalMessage(messages[i].content)) { if (messages[i + 1]?.role === 'assistant') i++; continue; }
+    out.push(messages[i]);
+  }
+  return out;
+}
 
 /** Personal details are handled on the member screen only: opens it (edit sheet) without calling the AI. */
 async function personalDetailsReply(text: string, lang: 'en' | 'ml', c: Ctx): Promise<{ reply: string; navigate: string } | null> {
-  if (!PERSONAL_WORDS.test(text) || /\bemail address\b/i.test(text)) return null;
+  if (!isPersonalMessage(text)) return null;
   const name = text.replace(NOT_NAME, ' ').replace(/\s+/g, ' ').trim();
   let m: MemberRef | null = null;
   if (name.length >= 2 && c.perms.has('members.read')) { try { m = await resolveMember({ member: name }, c); } catch { m = null; } }
@@ -984,8 +997,9 @@ export async function runAgent(req: AgentRequest, env: AgentEnv): Promise<AgentR
   const tools = TOOLS.filter((t) => !t.perm || ctx.perms.has(t.perm));
   const byName = new Map(tools.map((t) => [t.name, t]));
   const llmTools = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description + (t.write ? ' (shows an approval card; nothing changes until the user taps Approve)' : ''), parameters: t.parameters } }));
-  // Phones and emails the person typed (history too) go to the AI as placeholders.
-  const hidden = hideContacts(messages);
+  // Earlier personal messages (typed or spoken) and their replies are left out of the history,
+  // then phones and emails go to the AI as placeholders.
+  const hidden = hideContacts(withoutPersonalHistory(messages));
   const convo: Json[] = [{ role: 'system', content: systemPrompt(ctx, lang) }, ...hidden.messages];
   const providers: LlmProvider[] = env.providers ?? (
     env.llmApiKey && env.llmBaseUrl && env.llmModel ? [{ name: 'Default', apiKey: env.llmApiKey, baseUrl: env.llmBaseUrl, model: env.llmModel }] : []
