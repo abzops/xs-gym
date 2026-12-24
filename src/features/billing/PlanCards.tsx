@@ -40,10 +40,7 @@ export function planLines(plan: PublicPlan, features: Feature[], plans: PublicPl
     if (NOT_OFFERED_YET.has(f.key)) continue;
     const text = label(f);
     if (!text) continue;   // no Malayalam name yet: left out rather than shown in English
-    if (!f.available) {
-      if (plan.addons.includes('extra_branch') && f.key === 'multi_branch') lines.push({ text: w.comingSoon(text), on: false });
-      continue;
-    }
+    if (!f.available) continue;   // "coming soon" stands only in the comparison: not part of any plan yet (UI/UX, 25 Dec)
     if (inPlan(plan, f) && (!lower || !inPlan(lower, f))) lines.push({ text, on: true });
   }
   // Nothing ready to add: "Everything in Growth", without "plus".

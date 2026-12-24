@@ -139,9 +139,9 @@
 .json { font-family: var(--mono); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--graphite); max-height: 160px; overflow: auto; }
 
 /* ---------- plan-end and pay screens (UX review 24 Dec 2026) ---------- */
-.billing-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap; }
+.billing-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 /* The title never gets cut: the switch moves below it when they don't fit side by side. */
-.billing-head h1 { flex: 1 1 auto; min-width: min(100%, max-content); white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.billing-head h1 { line-height: 1.5; /* tall Malayalam letters (സ്ക്രി) stay whole above the switch */ flex: 1 1 auto; min-width: min(100%, max-content); white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .plan-go { min-height: 3.25rem; font-size: 1.0625rem; white-space: normal; line-height: 1.35; padding-block: 8px; }
 /* Plan-end notice: the price and its button come first, at every size (the features follow). */
 .plan-grid.compact .plan-card .grow { display: none; }
