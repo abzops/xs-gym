@@ -26,13 +26,33 @@ Every write tool has two steps:
 If the response fails after execution, the action is never re-run; status is
 looked up by idempotency key. Low-confidence transcripts cannot reach step 2.
 
-## 3. Privacy boundary
+## 3. Privacy boundary (as built, 23 Dec 2026)
 
-- Tool results reach the model as **opaque references** (`m_1`, `m_2`) and counts;
-  the UI renders names, phones and amounts locally from the same result.
-- Names go to the model only for disambiguation ("two members named Rahul"),
-  with phone last-4 at most. Restricted notes, health data and full phone numbers
-  never go.
+- Read tools send the model only an allow-list of fields: member name, XS number,
+  status, plan, dates and money; enquiry name, source, status and follow-up date;
+  staff name, role and status. **Never** phone, email, gender, birthday, address,
+  emergency contact, payment reference or free-text notes. Asked for one of those,
+  XS AI opens the member's screen in the app instead.
+- `scrubResult` drops those field names from any tool result, in case a tool forgets.
+- Phone numbers and emails the user types (history too) go to the model as
+  `[phone 1]` / `[email 1]`; our server puts the real value back into tool
+  arguments and the reply. Finding a member by phone runs inside our server.
+- Last safety net: anything that looks like a phone number or email is masked in
+  the full request body sent to every provider, including the backup provider.
+- Birthday, address, emergency contact and gender are never taken by XS AI tools.
+  When a message is about them, XS AI opens the member's Edit screen without
+  calling any AI model (English and Malayalam). Such messages (birthday, born,
+  address, lives at, emergency contact, in an emergency, gender) and the reply after
+  them are also removed from the history sent with later messages, typed or spoken.
+- **Limit:** free text can never be caught fully. A detail typed in an unusual way
+  (for example an address with no trigger word) can still reach the AI. The filters
+  above reduce this; they cannot rule it out.
+- **Voice:** spoken audio is sent to **Sarvam** to turn speech into text. So a
+  phone number or any detail that staff *say aloud* reaches Sarvam. The text that
+  comes back is then filtered like typed text before any AI model sees it.
+- Code: `supabase/functions/_shared/xs-engine/privacy.ts`. Test:
+  `src/lib/xsAiPrivacy.test.ts` (runs every read tool on marker data and fails if
+  any marker reaches any provider; part of CI).
 - Each provider's current data-use terms (free tiers may allow training on
   prompts) are reviewed before any tenant data is sent. Logged: provider, model,
   tokens, latency, tool name — not prompts by default.
@@ -60,3 +80,11 @@ choosing. No raw audio retained. Text input always available.
 Phase 6: approved queries correct against DB fixtures; unauthorised tools rejected;
 injection set (malicious notes, crafted names) causes no unconfirmed write.
 Phase 7: blueprint §24 AI and voice checklist complete on target devices.
+
+## Release step for XS AI changes
+
+The live `xs-ai` function's `index.ts` loads `agent.ts` from a pinned GitHub
+commit. A release must update that pin to the new commit (and deploy the
+`_shared/xs-engine` files with it); otherwise the live function keeps running
+the old code even after a deploy. After deploying, check the version and send one
+test message to confirm the new behaviour.

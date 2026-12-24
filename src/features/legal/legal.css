@@ -5,5 +5,9 @@
 .legal-page article ul { padding-left: 20px; margin: 0 0 6px; }
 .legal-page footer { font-size: var(--t-sm); display: grid; gap: 6px; }
 .legal-links { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 0; font-size: var(--t-sm); }
-.agree { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border-radius: var(--r-md, 12px); background: var(--paper-2); cursor: pointer; font-size: var(--t-sm); line-height: 1.45; }
-.agree input { width: 22px; height: 22px; flex: none; margin: 0; accent-color: var(--primary); }
+.agree { display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: var(--r-md, 12px); background: var(--paper-2); cursor: pointer; font-size: 1rem; line-height: 1.5;
+  outline: 2px solid transparent; outline-offset: 2px; transition: outline-color 160ms ease; }
+/* Tick box 28 px, whole row tappable (UX fix 9); outlined when Pay is pressed without it (fix 10). */
+.agree input { width: 1.75rem; height: 1.75rem; flex: none; margin: 0; accent-color: var(--primary); }
+.agree.attention { outline-color: var(--warn-vivid, #d97706); background: var(--warn-bg); }
+.tick-first { margin: 0; text-align: center; font-size: 1rem; font-weight: 600; color: var(--warn); }

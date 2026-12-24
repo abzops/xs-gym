@@ -78,13 +78,13 @@ export function SwipeMemberItem({
       <div className="member-swipe-actions" role="group" aria-label={`Actions for ${m.full_name}`}
         aria-hidden={!open} style={{ width }}>
         {canArchive && (m.status === 'archived' ?
-          <button type="button" className="member-swipe-restore" disabled={restoring}
+          <button type="button" data-write className="member-swipe-restore" disabled={restoring}
             tabIndex={open ? 0 : -1} onClick={() => { onOpen(null); onRestore(); }}
             aria-label={`Restore member ${m.full_name}`}><RotateCcw size={19} />Restore</button>
-          : <button type="button" className="member-swipe-archive" tabIndex={open ? 0 : -1}
+          : <button type="button" data-write className="member-swipe-archive" tabIndex={open ? 0 : -1}
             onClick={() => { onOpen(null); onArchive(); }} aria-label={`Archive member ${m.full_name}`}>
             <Archive size={19} />Archive</button>)}
-        {canDelete && <button type="button" className="member-swipe-delete" tabIndex={open ? 0 : -1}
+        {canDelete && <button type="button" data-write className="member-swipe-delete" tabIndex={open ? 0 : -1}
           onClick={() => { onOpen(null); onDelete(); }} aria-label={`Permanently delete member ${m.full_name}`}>
           <Trash2 size={19} />Delete</button>}
       </div>
@@ -114,14 +114,14 @@ export function SwipeMemberItem({
             aria-label={`Show actions for ${m.full_name}`} aria-expanded={open}
             onClick={() => onOpen(open ? null : m.id)}><MoreHorizontal size={19} /></button>}
           <span className="row member-desktop-actions" style={{ gap: 6, justifyContent: 'flex-end' }}>
-            {canEdit && <button type="button" className="btn small ghost" onClick={onEdit}
+            {canEdit && <button type="button" data-write className="btn small ghost" onClick={onEdit}
               aria-label={`Edit member ${m.full_name}`}><Pencil size={15} /> Edit</button>}
             {canArchive && (m.status === 'archived'
-              ? <button type="button" className="btn small" disabled={restoring} onClick={onRestore}
+              ? <button type="button" data-write className="btn small" disabled={restoring} onClick={onRestore}
                   aria-label={`Restore member ${m.full_name}`}><RotateCcw size={15} /> Restore</button>
-              : <button type="button" className="btn small ghost" onClick={onArchive}
+              : <button type="button" data-write className="btn small ghost" onClick={onArchive}
                   aria-label={`Archive member ${m.full_name}`}><Archive size={15} /> Archive</button>)}
-            {canDelete && <button type="button" className="btn small ghost danger" onClick={onDelete}
+            {canDelete && <button type="button" data-write className="btn small ghost danger" onClick={onDelete}
               aria-label={`Permanently delete member ${m.full_name}`}><Trash2 size={15} /> Delete</button>}
           </span>
         </span>

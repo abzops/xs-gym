@@ -14,6 +14,10 @@
 --     shown before paying are the dates applied.
 --   * A trial that already ended and is stored as ended gets no new days; complimentary gyms
 --     and gyms suspended by Xelorsoft see no notice.
+--   * QA G4 fixes (24 Dec): a plan paid early starts with its period (the trial or old plan stays
+--     until then); upgrade credit counts every paid day still ahead, and credit above the new price
+--     becomes extra days; months are counted in India time; free access and hand-made periods end
+--     on their date and then follow the same rule; a smaller plan can be paid during the extra days.
 -- Undo: supabase/rollback/20261224090000_end_days.down.sql
 
 alter table public.saas_billing_settings alter column past_due_days set default 2;
@@ -23,6 +27,41 @@ comment on column public.saas_billing_settings.past_due_days is
 alter table public.saas_payments add column confirmed_at timestamptz;
 comment on column public.saas_payments.paid_at is 'When the customer paid (Razorpay''s payment time).';
 comment on column public.saas_payments.confirmed_at is 'When the payment reached XS Gym (webhook or check).';
+
+-- The plan in force until a period paid early starts (QA fault 1): the trial or old plan.
+alter table public.gym_subscriptions add column prior_plan_version_id uuid references public.saas_plan_versions (id),
+  add column prior_until timestamptz;
+comment on column public.gym_subscriptions.prior_plan_version_id is 'Plan that stays in force until prior_until, when a period paid early starts (trial or old plan).';
+-- Credit above the new price becomes extra time on the new period (QA fault 2).
+alter table public.saas_payments add column bonus_seconds int not null default 0 check (bonus_seconds >= 0);
+comment on column public.saas_payments.bonus_seconds is 'Extra time added to this period from unused paid days worth more than its price.';
+
+-- Months are counted on the India calendar (QA fault 3): 1 March 00:30 IST + 1 month = 1 April 00:30 IST.
+create function private.saas_add_months(p_from timestamptz, p_months int)
+returns timestamptz language sql immutable set search_path = '' as $$
+  select ((p_from at time zone 'Asia/Kolkata') + make_interval(months => p_months)) at time zone 'Asia/Kolkata';
+$$;
+
+-- End of what the gym has (paid period, or free access with an end date) (QA fault 4).
+create function private.saas_paid_end(s public.gym_subscriptions)
+returns timestamptz language sql immutable set search_path = '' as $$
+  select coalesce(s.current_period_end, case when s.complimentary_until is not null and s.complimentary_until <> 'infinity' then s.complimentary_until end);
+$$;
+
+-- Which plan version is in force at p_at.
+create function private.saas_version_id_at(s public.gym_subscriptions, p_at timestamptz)
+returns uuid language sql immutable set search_path = '' as $$
+  -- Free access granted by Xelorsoft uses its own plan; an older plan only bridges to the period it was set for.
+  select case when s.prior_until is not null and p_at < s.prior_until and s.prior_plan_version_id is not null
+               and s.current_period_start is not distinct from s.prior_until
+               and not (s.complimentary_until is not null and p_at < s.complimentary_until)
+              then s.prior_plan_version_id else s.plan_version_id end;
+$$;
+
+create or replace function private.saas_version(p_gym uuid)
+returns public.saas_plan_versions language sql stable security definer set search_path = '' as $$
+  select v.* from public.gym_subscriptions s join public.saas_plan_versions v on v.id = private.saas_version_id_at(s, now()) where s.gym_id = p_gym;
+$$;
 
 -- Exclusive end of the extra days: midnight India time after the last extra day.
 create function private.saas_extra_until(p_end timestamptz)
@@ -45,7 +84,7 @@ begin
       -- Ended trials keep working until the last extra day (still TRIALING; the app shows the notice).
       return case when p_at < private.saas_extra_until(s.trial_ends_at) then 'TRIALING' else 'EXPIRED' end;
     when 'ACTIVE', 'PAST_DUE' then
-      v_end := s.current_period_end;
+      v_end := private.saas_paid_end(s);
       if v_end is null or p_at < v_end then return 'ACTIVE'; end if;
       if p_at < private.saas_extra_until(v_end) then return 'PAST_DUE'; end if;
       if p_at < private.saas_extra_until(v_end) + make_interval(days => cfg.grace_days) then return 'GRACE_PERIOD'; end if;
@@ -79,7 +118,7 @@ begin
     return case when s.complimentary_until = 'infinity' then p_at else s.complimentary_until end;
   end if;
   -- Upgrade while the plan is running: starts now (the unused part is credited).
-  if p_kind = 'upgrade' and eff in ('ACTIVE', 'CANCELED') and s.current_period_end is not null and p_at < s.current_period_end then
+  if p_kind = 'upgrade' and eff in ('ACTIVE', 'CANCELED') and private.saas_paid_end(s) is not null and p_at < private.saas_paid_end(s) then
     return p_at;
   end if;
   -- Trial, before its end or within the extra days: starts when the trial ends.
@@ -87,8 +126,8 @@ begin
     return coalesce(s.trial_ends_at, p_at);
   end if;
   -- Paid plan, before its end or within the extra days: starts when the old period ends.
-  if eff in ('ACTIVE', 'PAST_DUE', 'GRACE_PERIOD', 'CANCELED') and s.current_period_end is not null then
-    return s.current_period_end;
+  if eff in ('ACTIVE', 'PAST_DUE', 'GRACE_PERIOD', 'CANCELED') and private.saas_paid_end(s) is not null then
+    return private.saas_paid_end(s);
   end if;
   -- View-only already: starts at the payment time.
   return p_at;
@@ -103,11 +142,11 @@ declare
   v_last_covered date; v_stage text; v_days int;
 begin
   if coalesce((select status from public.gyms where id = p_gym), '') <> 'active' then return null; end if;   -- suspended by us
-  if s.complimentary_until is not null and now() < s.complimentary_until then return null; end if;
-  if eff in ('TRIALING') or (eff = 'EXPIRED' and s.current_period_end is null) then
+  if s.complimentary_until = 'infinity' then return null; end if;   -- free access with no end date
+  if eff in ('TRIALING') or (eff = 'EXPIRED' and private.saas_paid_end(s) is null) then
     v_kind := 'trial'; v_end := s.trial_ends_at;
-  elsif eff in ('ACTIVE', 'PAST_DUE', 'GRACE_PERIOD') or (eff = 'EXPIRED' and s.current_period_end is not null) then
-    v_kind := 'plan'; v_end := s.current_period_end;
+  elsif eff in ('ACTIVE', 'PAST_DUE', 'GRACE_PERIOD') or (eff = 'EXPIRED' and private.saas_paid_end(s) is not null) then
+    v_kind := 'plan'; v_end := private.saas_paid_end(s);
   else
     return null;   -- cancelled: the owner chose to stop
   end if;
@@ -130,6 +169,8 @@ begin
     'pay_by', v_until - interval '1 second', 'extra_days', (private.saas_settings()).past_due_days);
 end;
 $$;
+revoke all on function private.saas_add_months(timestamptz, int), private.saas_paid_end(public.gym_subscriptions),
+  private.saas_version_id_at(public.gym_subscriptions, timestamptz) from public, anon, authenticated;
 revoke all on function private.saas_extra_until(timestamptz), private.saas_state_at(public.gym_subscriptions, timestamptz),
   private.saas_period_start(public.gym_subscriptions, text, timestamptz), private.saas_end_notice(uuid, public.gym_subscriptions, text)
   from public, anon, authenticated;
@@ -148,7 +189,7 @@ begin
   end if;
   select * into s from public.gym_subscriptions where gym_id = p_gym;
   if not found then return null; end if;
-  select * into v from public.saas_plan_versions where id = s.plan_version_id;
+  select * into v from public.saas_plan_versions where id = private.saas_version_id_at(s, now());   -- trial or old plan until a period paid early starts
   select * into pv from public.saas_plan_versions where id = s.pending_plan_version_id;
   eff := private.saas_effective_state(s);
   return jsonb_build_object(
@@ -192,6 +233,7 @@ declare
   v_list int; v_credit int := 0; v_months int; v_start timestamptz; v_amount int;
   v_last public.saas_payments;
   v_email text; v_open int; v_cur_rank int;
+  v_value int := 0; v_bonus int := 0; v_end timestamptz; v_valid timestamptz;
 begin
   if auth.uid() is null then raise exception 'XS401: sign in required' using errcode = '42501'; end if;
   if not private.has_permission(p_gym, 'billing.manage') then
@@ -234,6 +276,8 @@ begin
     v_kind := 'new';
   elsif eff = 'EXPIRED' or s.current_period_end is null or v_last.id is null then
     v_kind := 'new';
+  elsif eff in ('PAST_DUE', 'GRACE_PERIOD') and pl.rank < v_cur_rank then
+    v_kind := 'new';   -- the period has already ended: a smaller plan just starts at the old end
   elsif cur.plan_id = p_plan and coalesce(s.billing_cycle, 'monthly') = p_cycle then
     v_kind := 'renewal';
   elsif s.pending_plan_version_id is not null and (select plan_id from public.saas_plan_versions where id = s.pending_plan_version_id) = p_plan
@@ -241,13 +285,19 @@ begin
     v_kind := 'renewal';   -- scheduled downgrade paid in advance
   elsif pl.rank > v_cur_rank or (pl.rank = v_cur_rank and p_cycle = 'annual' and s.billing_cycle = 'monthly' and cur.plan_id = p_plan) then
     v_kind := 'upgrade';
-    if now() < s.current_period_end and s.current_period_start is not null and s.current_period_start < now() then
-      v_credit := floor((v_last.amount_paise + v_last.credit_paise) *
-                  extract(epoch from (s.current_period_end - now())) / extract(epoch from (s.current_period_end - s.current_period_start)))::int;
-    elsif s.current_period_start is not null and s.current_period_start >= now() then
-      v_credit := v_last.amount_paise + v_last.credit_paise;   -- period not started yet: all of it
+    -- Every paid day still ahead counts: the rest of this period and any period paid in advance.
+    select coalesce(floor(sum((p.amount_paise + p.credit_paise)::numeric
+             * extract(epoch from (p.period_end - greatest(now(), p.period_start)))
+             / nullif(extract(epoch from (p.period_end - p.period_start)), 0))), 0)::int
+      into v_value
+      from public.saas_payments p
+     where p.gym_id = p_gym and p.status = 'paid' and coalesce(p.grants_access, true)
+       and p.period_start is not null and p.period_end > now();
+    if v_value <= v_list - 100 then
+      v_credit := v_value;                    -- less than the new price: pay the difference
+    else
+      v_credit := 0; v_bonus := -1;           -- worth more: pay the price, all of it becomes extra days (below)
     end if;
-    v_credit := least(greatest(v_credit, 0), v_list - 100);
   else
     raise exception 'XS409: to move to a smaller plan or monthly billing, schedule it in Subscription; it starts when the current period ends.'
       using errcode = 'P0001';
@@ -255,7 +305,14 @@ begin
 
   -- The same function decides the dates when the money arrives (apply_saas_payment).
   v_start := private.saas_period_start(s, v_kind, now());
+  v_end := private.saas_add_months(v_start, v_months);
+  if v_bonus = -1 then
+    v_bonus := floor(v_value::numeric / v_list * extract(epoch from (v_end - v_start)))::int;
+    v_end := v_end + make_interval(secs => v_bonus);
+  end if;
   v_amount := private.saas_gross(v_list - v_credit);
+  -- A fixed start holds until the old period's last extra day ends; the link closes then.
+  v_valid := case when v_start <> now() then private.saas_extra_until(coalesce(private.saas_paid_end(s), s.trial_ends_at)) end;
   select * into g from public.gyms where id = p_gym;
   select count(*) into v_open from public.saas_payments where gym_id = p_gym and created_at > now() - interval '1 hour';
   if v_open >= 10 then
@@ -268,7 +325,10 @@ begin
     'cycle', p_cycle, 'months', v_months, 'kind', v_kind,
     'list_price_paise', v_list, 'credit_paise', v_credit, 'amount_paise', v_amount,
     'tax_paise', (select tax from private.saas_tax(v_amount, (select state_code from public.saas_billing_profiles where gym_id = p_gym))),
-    'period_start', v_start, 'period_end', v_start + make_interval(months => v_months),
+    'period_start', v_start, 'period_end', v_end,
+    -- unused paid days worth more than the price: their value and the extra time on the new period
+    'carry_paise', case when v_bonus > 0 then v_value else 0 end, 'bonus_seconds', v_bonus, 'bonus_days', floor(v_bonus / 86400.0)::int,
+    'quote_valid_until', v_valid,
     -- true = the period starts when the money arrives (view-only already, or an upgrade while the plan runs);
     -- the pay page then says "Starts when you pay" and xs-billing does not compare the start time.
     'starts_at_payment', v_start = now(),
@@ -331,7 +391,7 @@ begin
 
   -- The period is decided with the same function the pay page used, at the time the customer paid.
   v_from := private.saas_period_start(v_base, v_kind, v_at);
-  v_to := v_from + make_interval(months => p.months);
+  v_to := private.saas_add_months(v_from, p.months) + make_interval(secs => coalesce(p.bonus_seconds, 0));
 
   update public.saas_payments
      set status = 'paid', payment_id = coalesce(p_payment_id, payment_id), paid_at = v_at, confirmed_at = now(),
@@ -344,6 +404,15 @@ begin
       jsonb_build_object('saas_payment_id', p.id, 'kind', v_kind, 'amount_paise', p.amount_paise, 'mode', p.mode,
                          'period_start', v_from, 'period_end', v_to, 'paid_at', v_at, 'confirmed_at', now()));
     update public.gym_subscriptions set
+      -- A period that starts later: the plan in force now (trial or old plan) stays until then.
+      prior_plan_version_id = case
+        when v_from > v_at and s.prior_until is not null and v_at < s.prior_until then s.prior_plan_version_id
+        when v_from > v_at and v_ver is distinct from private.saas_version_id_at(s, v_at) then private.saas_version_id_at(s, v_at)
+        end,
+      prior_until = case
+        when v_from > v_at and s.prior_until is not null and v_at < s.prior_until then s.prior_until
+        when v_from > v_at and v_ver is distinct from private.saas_version_id_at(s, v_at) then v_from
+        end,
       plan_version_id = v_ver, billing_cycle = v_cycle,
       current_period_start = v_from, current_period_end = v_to,
       past_due_since = null, grace_ends_at = null,

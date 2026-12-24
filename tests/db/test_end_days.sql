@@ -114,7 +114,9 @@ select t.eq(private.can_write(t.id('g_n2')), false, 'paid plan ended 10 days ago
 -- complimentary and suspended
 select t.gym('n3');
 update public.gym_subscriptions set state = 'ACTIVE', complimentary_until = now() + interval '1 day', current_period_end = null where gym_id = t.id('g_n3');
-select t.eq(t.ent(t.id('g_n3'))->'end_notice', 'null'::jsonb, 'complimentary gym sees nothing');
+select t.eq(t.ent(t.id('g_n3'))#>>'{end_notice,stage}', 'ending', 'free access ending tomorrow: "ends tomorrow" notice, like any plan');
+update public.gym_subscriptions set complimentary_until = now() + interval '30 days' where gym_id = t.id('g_n3');
+select t.eq(t.ent(t.id('g_n3'))->'end_notice', 'null'::jsonb, 'free access with a month left: no notice yet');
 update public.gym_subscriptions set complimentary_until = 'infinity', is_pilot = true where gym_id = t.id('g_n3');
 select t.eq(t.ent(t.id('g_n3'))->'end_notice', 'null'::jsonb, 'pilot gym sees nothing');
 select t.gym('n4');

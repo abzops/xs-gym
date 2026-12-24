@@ -26,10 +26,10 @@ grant execute on function t.sub(uuid) to authenticated, service_role;
 -- What xs-billing does after prepare_saas_checkout: record the payment link (service role).
 create function t.record_link(p_prep jsonb, p_link text, p_mode text) returns uuid language sql security definer as $$
   insert into public.saas_payments (gym_id, price_code, months, amount_paise, created_by, link_id, mode,
-    plan_version_id, billing_cycle, kind, list_price_paise, credit_paise)
+    plan_version_id, billing_cycle, kind, list_price_paise, credit_paise, bonus_seconds)
   values ((p_prep->>'gym_id')::uuid, p_prep->>'price_code', (p_prep->>'months')::int, (p_prep->>'amount_paise')::int,
     (p_prep->>'user_id')::uuid, p_link, p_mode, (p_prep->>'plan_version_id')::uuid, p_prep->>'cycle', p_prep->>'kind',
-    (p_prep->>'list_price_paise')::int, (p_prep->>'credit_paise')::int)
+    (p_prep->>'list_price_paise')::int, (p_prep->>'credit_paise')::int, greatest(coalesce((p_prep->>'bonus_seconds')::int, 0), 0))
   returning id $$;
 create function t.paid_event(p_link text, p_pay text, p_amount int) returns jsonb language sql as $$
   select jsonb_build_object('payment_link', jsonb_build_object('entity', jsonb_build_object('id', p_link, 'amount_paid', p_amount,

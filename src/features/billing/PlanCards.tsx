@@ -40,12 +40,14 @@ export function planLines(plan: PublicPlan, features: Feature[], plans: PublicPl
   return lines;
 }
 
-export function PlanCards({ pricing, cycle, current, featured = 'growth', action }: {
+export function PlanCards({ pricing, cycle, current, featured = 'growth', action, compact = false }: {
   pricing: Pricing; cycle: Cycle; current?: string | null; featured?: string;
   action: (plan: PublicPlan) => ReactNode;
+  /** Plan-end notice: on phones hide the tagline and put the button right under the price. */
+  compact?: boolean;
 }) {
   return (
-    <div className="plan-grid">
+    <div className={`plan-grid${compact ? ' compact' : ''}`}>
       {pricing.plans.map((p) => {
         const price = cycle === 'monthly' ? p.monthly_paise : p.annual_paise;
         const perMonth = cycle === 'annual' && p.annual_paise ? Math.round(p.annual_paise / 1200) * 100 : null;
@@ -77,7 +79,7 @@ export function PlanCards({ pricing, cycle, current, featured = 'growth', action
               ))}
             </ul>
             <div className="grow" />
-            {action(p)}
+            <div className="plan-action">{action(p)}</div>
           </article>
         );
       })}

@@ -364,6 +364,16 @@ $$;
 
 
 drop function private.saas_end_notice(uuid, public.gym_subscriptions, text);
+create or replace function private.saas_version(p_gym uuid)
+returns public.saas_plan_versions language sql stable security definer set search_path = '' as $$
+  select v.* from public.gym_subscriptions s join public.saas_plan_versions v on v.id = s.plan_version_id where s.gym_id = p_gym;
+$$;
+
+drop function private.saas_version_id_at(public.gym_subscriptions, timestamptz);
+drop function private.saas_paid_end(public.gym_subscriptions);
+drop function private.saas_add_months(timestamptz, int);
+alter table public.gym_subscriptions drop column prior_plan_version_id, drop column prior_until;
+alter table public.saas_payments drop column bonus_seconds;
 drop function private.saas_period_start(public.gym_subscriptions, text, timestamptz);
 drop function private.saas_state_at(public.gym_subscriptions, timestamptz);
 drop function private.saas_extra_until(timestamptz);

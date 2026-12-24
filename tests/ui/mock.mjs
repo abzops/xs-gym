@@ -56,7 +56,7 @@ export const ENTITLEMENTS = {
     current_period_start: '2026-10-03T00:00:00Z', current_period_end: '2026-11-03T00:00:00Z', grace_ends_at: '2026-11-13T00:00:00Z' }),
   pilot: ent({ state: 'ACTIVE', effective_state: 'ACTIVE', plan_id: 'pilot', plan_name: 'Pilot', provisional: false, complimentary_until: 'infinity', is_pilot: true, limits: { members: null, staff: null, branches: 1 } }),
 };
-export const state = { entitlements: ENTITLEMENTS.trial, admin: null, staff: false };
+export const state = { entitlements: ENTITLEMENTS.trial, admin: null, staff: false, refuse: null, check: null };
 // Reception login: no Subscription, staff or money reports.
 const STAFF_HIDDEN = new Set(['billing.manage', 'staff.manage', 'staff.read', 'gym.settings', 'audit.read', 'reports.financial']);
 // doc_type tax_invoice on purpose: the app must still show a plain payment receipt (not GST registered).
@@ -77,6 +77,11 @@ function billingBody(p, u) {
   if (p.includes('/rpc/gym_entitlements')) return state.entitlements;
   if (p.includes('/rpc/public_pricing')) return pricing;
   if (p.includes('/rpc/prepare_saas_checkout') && state.quote) return state.quote;
+  // Back from Razorpay: what the billing function's "check" answers (state.check), and the paid row.
+  if (p.endsWith('/functions/v1/xs-billing') && state.check) return state.check;
+  if (p.endsWith('/saas_payments') && state.check?.status === 'paid') return [{ id: 'sp9', price_code: 'monthly', months: 1, amount_paise: 49900, credit_paise: 0, refunded_paise: 0,
+    status: 'paid', mode: 'live', kind: 'new', billing_cycle: 'monthly', created_at: '2027-01-01T04:30:00Z', paid_at: '2027-01-01T04:31:00Z',
+    period_start: '2026-12-31T18:29:59Z', period_end: '2027-01-31T18:29:59Z', grants_access: true, failure_reason: null }];
   if (p.includes('/rpc/prepare_saas_checkout')) return { plan_id: 'growth', plan_name: 'Growth', cycle: 'monthly', months: 1, kind: 'new', provisional: false, list_price_paise: 99900,
     credit_paise: 0, amount_paise: 99900, tax_paise: 0, period_start: new Date(Date.now() + 10 * 864e5).toISOString(), period_end: new Date(Date.now() + 41 * 864e5).toISOString(), gst_status: 'unconfirmed', prices_include_gst: true };
   if (p.endsWith('/saas_payments')) return [{ id: 'sp2', price_code: 'monthly', months: 1, amount_paise: 99900, credit_paise: 0, refunded_paise: 0, status: 'expired', mode: 'test', kind: 'new',
@@ -155,6 +160,12 @@ export async function mockApi(ctx) {
     const accept = route.request().headers()['accept'] ?? '';
     let data = body(route.request().url());
     if (accept.includes('vnd.pgrst.object') && Array.isArray(data)) data = data[0] ?? null;
+    // state.refuse: an RPC name the server refuses with this message (e.g. a save after the plan ended)
+    const rpc = new URL(route.request().url()).pathname.split('/rpc/')[1];
+    if (state.refuse && rpc && state.refuse[rpc]) {
+      route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: state.refuse[rpc], details: null, hint: null }) });
+      return;
+    }
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
   });
 }

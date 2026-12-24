@@ -25,18 +25,25 @@ const cases = [
   }],
   ['billing-trial', `${g}/billing`, 'trial', null, async (p) => {
     await p.getByText('Choose a plan').waitFor();
-    await p.getByRole('button', { name: 'Choose Growth' }).click();
-    const payBtn = p.getByRole('button', { name: /Pay ₹999 with Razorpay/ });
+    await p.getByRole('button', { name: /^Choose Growth · ₹999$/ }).click();
+    const payBtn = p.getByRole('button', { name: /^Pay ₹999$/ });
     await payBtn.waitFor();
     const sheet = p.getByRole('dialog');
     const terms = sheet.getByRole('checkbox', { name: /agree to the XS Gym Terms/ });
-    // Exact paid period, approved refund text, the three links, and a Terms box that starts empty: no payment without it.
+    // Exact paid period, approved refund text, the three links, and a Terms box that starts empty.
     const ok = (await sheet.getByTestId('paid-period').count()) === 1 && (await p.getByText(/Provisional price/).count()) === 0
       && (await sheet.getByText(/You had a free trial, so we don't refund if you change your mind/).count()) === 1
       && (await sheet.getByText(/not refundable once a period has started/).count()) === 0
       && (await sheet.getByRole('link', { name: 'Terms' }).count()) === 1 && (await sheet.getByRole('link', { name: 'Refund and Cancellation Policy' }).count()) === 1
       && (await sheet.getByRole('link', { name: 'Privacy Policy' }).getAttribute('href')) === 'https://xelorsoft.com/privacy'
-      && !(await terms.isChecked()) && await payBtn.isDisabled();
+      && !(await terms.isChecked()) && (await sheet.getByText('Tick the box above to pay').count()) === 1;
+    // Pay without the tick: no payment starts; the box is shown and outlined (fix 10).
+    let started = false;
+    p.on('request', (r) => { if (r.url().includes('/functions/v1/xs-billing') && /"start"/.test(r.postData() ?? '')) started = true; });
+    await payBtn.click();
+    await p.waitForTimeout(500);
+    const outlined = await sheet.locator('.agree.attention').count() === 1;
+    const startedBeforeTick = started;
     await sheet.evaluate((el) => el.querySelector('.agree')?.scrollIntoView({ block: 'center' }));
     await p.screenshot({ path: `${outDir}/${p.vp}-billing-checkout.png` });
     let sent = null;
@@ -49,7 +56,7 @@ const cases = [
     const enabled = await payBtn.isEnabled();
     await payBtn.click();
     await p.waitForTimeout(800);
-    return ok && enabled && sent?.action === 'start' && /^2026-12-23-draft/.test(sent?.terms_version ?? '');
+    return ok && !startedBeforeTick && outlined && enabled && sent?.action === 'start' && /^2026-12-23-draft/.test(sent?.terms_version ?? '');
   }],
   ['billing-growth', `${g}/billing`, 'growth', null, async (p) => {
     await p.getByText('Change or renew').waitFor();
@@ -114,6 +121,8 @@ for (const [vp, w, h] of [['phone', 390, 844], ['laptop', 1366, 768]]) {
     state.entitlements = ENTITLEMENTS[entKey];
     state.admin = admin;
     const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+    // These checks read the English words (the plan-end screens start in Malayalam when nothing is saved).
+    await ctx.addInitScript(() => { try { localStorage.setItem('xs-lang', 'en'); } catch { /* ignore */ } });
     await mockApi(ctx);
     const page = await ctx.newPage();
     page.vp = vp;

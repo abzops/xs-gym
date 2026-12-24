@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
-  Archive, ArrowUp, Ban, CalendarPlus, CalendarX, Check, ClipboardList, Inbox, Mic, Plus, Receipt,
+  Archive, ArrowUp, Ban, CalendarPlus, CalendarX, Check, ClipboardList, Inbox, Mic, Plus, ReceiptIndianRupee,
   RotateCcw, Settings, Sparkles, Undo2, UserCog, UserPen, UserPlus, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
@@ -28,7 +28,7 @@ const LANG_KEY = 'xs-ai-lang';
 const ICONS: Record<string, LucideIcon> = {
   record_payment: Wallet, sell_plan: CalendarPlus, add_member: UserPlus, update_member: UserPen,
   set_member_status: Archive, cancel_membership: CalendarX, reverse_payment: Undo2, void_charge: Ban,
-  record_expense: Receipt, reverse_expense: Undo2, add_enquiry: Inbox, save_plan: ClipboardList,
+  record_expense: ReceiptIndianRupee, reverse_expense: Undo2, add_enquiry: Inbox, save_plan: ClipboardList,
   update_gym_settings: Settings, save_staff: UserCog,
 };
 const CHIPS: Record<Lang, string[]> = {

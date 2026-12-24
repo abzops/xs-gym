@@ -8,6 +8,9 @@ Versions follow semantic versioning from the first app release.
 - Contact phones are one list: +91 79947 27876 (Abhinand) and +91 95269 36920 (Shiva), approved by Abhinand on 24 Dec 2026. Shown on the Terms, the Refund policy and the receipt. No address.
 - xs-billing refuses an old app build that sends only `price` (no plan, no Terms tick) with "please refresh the app" (XS426).
 ## Unreleased — plan-end rule (feat/trial-end-notice)
+- UX review fixes, second part: view only keeps the write buttons in place but grey, and a tap (or opening Add member directly, or a save the server refuses) opens one "View only for now" sheet in both languages; the price shows on plan buttons and the pay page shows extra days from unused credit; plan buttons under the price at every size while a notice is active; Expense icon with the rupee sign.
+- QA G4 fixes (24 Dec 2026): main 9494c5c merged (live XS AI privacy fix); a plan paid early starts with its period, the trial or old plan stays until then; upgrade credit counts every paid day ahead, and credit worth more than the new price becomes extra days, shown on the pay page; months counted on the India calendar; free access and hand-made periods end on their date, then the 2-day rule; a smaller plan can be paid during the 2 days; the pay link closes at the end of the last day; admin settings text no longer says 3 days. Tests with QA's numbers in `tests/db/test_qa_g4.sql` (fail on a4b0b9f).
+- UX review fixes, first part (24 Dec 2026): popup in one language at a time with a മലയാളം / English switch (starts in Malayalam unless a language is saved; `src/lib/lang.ts`); price line from the pricing data; two-line banners (English, Malayalam) with a bigger Pay; no banner and no XS AI button on the Subscription page; plans straight after the card while a notice is active, buttons with the price; black card says what happened; pay sheet in three rows (To pay, Starts, Ends) with Pay fixed at the bottom; one date function for the pay sheet, card, payment message and receipt; new back-from-Razorpay messages with no Pay above them.
 - Same rule for every gym: when a trial or paid plan ends, 2 extra days of normal work (one setting, `past_due_days`, now 2), then view-only. The last day ends 23:59 India time.
 - Before the end: banner "Your plan / free trial ends in 2 days", "tomorrow", "today" with Pay for the owner. After the end: popup once a day (English and Malayalam) and a banner; staff see "Please tell the owner".
 - The extra days are not free: paid before or during them, the new period starts at the old end; paid after view-only began, at the payment time.
@@ -61,6 +64,12 @@ Versions follow semantic versioning from the first app release.
 - The phone Back gesture closes the open sheet instead of leaving the page; closing a sheet with X leaves no extra history step.
 - A sheet keeps the keyboard and the field being typed in when the page behind it refreshes.
 - A tap that lands on the backdrop in the first moment after opening no longer closes the sheet.
+### Security — XS AI privacy (23 Dec 2026)
+
+- XS AI no longer sends members', enquiries' or staff's phone, email, gender, birthday, address, emergency
+  contact, payment references or notes to outside AI providers. Read tools use allow-lists; a deep filter
+  and a final mask on the request body back them up. Typed phones and emails become placeholders and are
+  restored on our server, so "Add member Anu 9876543210" still works.
 
 ### Fixed — Razorpay test mode can no longer give a real gym paid time (19 Nov 2026)
 

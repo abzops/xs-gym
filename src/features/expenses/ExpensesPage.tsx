@@ -39,7 +39,7 @@ export function ExpensesPage() {
     <div className="stack lg">
       <div className="page-head">
         <h1>Expenses</h1>
-        {can('expenses.record') && <button className="btn primary" onClick={() => setAdding(true)} aria-label="Add expense"><Plus size={18} /> <span className="btn-text">Add expense</span></button>}
+        {can('expenses.record') && <button data-write className="btn primary" onClick={() => setAdding(true)} aria-label="Add expense"><Plus size={18} /> <span className="btn-text">Add expense</span></button>}
       </div>
 
       <input className="input" type="month" value={period} max={month} onChange={(e) => e.target.value && setPeriod(e.target.value)}
@@ -64,7 +64,7 @@ export function ExpensesPage() {
                   </span>
                   <span className="end-col">
                     <span className="num" style={{ fontWeight: 600, textDecoration: reversed ? 'line-through' : undefined }}>{formatINR(x.amount_paise)}</span>
-                    {!reversed && can('expenses.reverse') && <button className="btn small ghost" onClick={() => setReversing(x.id)}>Reverse</button>}
+                    {!reversed && can('expenses.reverse') && <button data-write className="btn small ghost" onClick={() => setReversing(x.id)}>Reverse</button>}
                   </span>
                 </li>
               );

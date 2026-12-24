@@ -119,6 +119,21 @@ calls = []; res = await post({ ...start, terms_version: undefined, expect_start:
 check('dates and Terms: right dates but no Terms tick is refused before anything', res.status === 400 && calls.length === 0);
 script['rpc/prepare_saas_checkout'] = () => reply(200, prepared);
 
+// ---- the link closes when the shown dates stop holding; extra days are stored (QA G4) --------------
+const linkBody = () => calls.find((c) => c.url.endsWith('/payment_links'))?.body;
+const nowS = () => Math.floor(Date.now() / 1000);
+script['rpc/prepare_saas_checkout'] = () => reply(200, { ...prepared, provisional: false, quote_valid_until: new Date(Date.now() + 30 * 60e3).toISOString() });
+calls = []; res = await post(start);
+check('link: closes at the end of the last extra day (30 min away)', res.status === 200 && Math.abs(linkBody().expire_by - (nowS() + 30 * 60)) <= 5);
+script['rpc/prepare_saas_checkout'] = () => reply(200, { ...prepared, provisional: false, quote_valid_until: new Date(Date.now() + 5 * 60e3).toISOString() });
+calls = []; res = await post(start);
+check('link: Razorpay minimum of 16 minutes near midnight', res.status === 200 && Math.abs(linkBody().expire_by - (nowS() + 16 * 60)) <= 5);
+script['rpc/prepare_saas_checkout'] = () => reply(200, { ...prepared, provisional: false, quote_valid_until: null, bonus_seconds: 4924800, kind: 'upgrade', starts_at_payment: true });
+calls = []; res = await post(start);
+check('link: an hour when the period starts at payment; extra days stored with the payment', res.status === 200
+  && Math.abs(linkBody().expire_by - (nowS() + 3600)) <= 5 && recorded()?.bonus_seconds === 4924800);
+script['rpc/prepare_saas_checkout'] = () => reply(200, prepared);
+
 calls = []; res = await post({ ...start, return_url: 'https://evil.example/steal' });
 check('start: return address must be an XS Gym origin', res.status === 400 && calls.length === 0);
 calls = []; script['rpc/prepare_saas_checkout'] = () => reply(403, { message: 'XS403: only the gym owner can pay for XS Gym' });

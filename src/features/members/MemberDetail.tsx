@@ -28,12 +28,13 @@ export function MemberDetail() {
   const member = useMember(gym.id, memberId);
   const canMoney = can('payments.read');
   const history = useMemberHistory(gym.id, memberId, canMoney);
-  const [dialog, setDialog] = useState<Dialog>(params.get('sell') === '1' && can('memberships.sell') ? 'sell' : null);
+  // ?sell=1 opens a plan sale; ?edit=1 (from XS AI, for personal details) opens Edit member.
+  const [dialog, setDialog] = useState<Dialog>(params.get('sell') === '1' && can('memberships.sell') ? 'sell' : params.get('edit') === '1' && can('members.write') ? 'edit' : null);
   const base = `/g/${gym.slug}`;
 
   const close = () => {
     setDialog(null);
-    if (params.has('sell')) setParams((p) => { p.delete('sell'); return p; }, { replace: true });
+    if (params.has('sell') || params.has('edit')) setParams((p) => { p.delete('sell'); p.delete('edit'); return p; }, { replace: true });
   };
   const refresh = () => Promise.all([
     qc.invalidateQueries({ queryKey: ['member', gym.id, memberId] }),
@@ -87,25 +88,25 @@ export function MemberDetail() {
 
         {!archived && (
           <div className="row">
-            {can('memberships.sell') && <button className="btn" onClick={() => setDialog('sell')}><RefreshCw size={18} /> {m.valid_until ? 'Renew' : 'Sell plan'}</button>}
-            {can('payments.record') && <button className="btn" onClick={() => setDialog('pay')}><Wallet size={18} /> Payment</button>}
-            {canPause && <button className="btn ghost" onClick={() => setDialog('pause')}><Pause size={18} /> Pause</button>}
-            {pausing && can('memberships.pause') && <button className="btn" onClick={resume}><Play size={18} /> {m.membership_status === 'paused' ? 'Resume now' : 'Cancel pause'}</button>}
-            {can('members.write') && <button className="btn ghost" onClick={() => setDialog('edit')}><Pencil size={18} /> Edit member</button>}
-            {can('members.archive') && <button className="btn ghost" onClick={() => setDialog('archive')}><Archive size={18} /> Archive member</button>}
-            {role === 'owner' && <button className="btn ghost danger" onClick={() => setDialog('delete')}><Trash2 size={18} /> Delete member permanently</button>}
+            {can('memberships.sell') && <button data-write className="btn" onClick={() => setDialog('sell')}><RefreshCw size={18} /> {m.valid_until ? 'Renew' : 'Sell plan'}</button>}
+            {can('payments.record') && <button data-write className="btn" onClick={() => setDialog('pay')}><Wallet size={18} /> Payment</button>}
+            {canPause && <button data-write className="btn ghost" onClick={() => setDialog('pause')}><Pause size={18} /> Pause</button>}
+            {pausing && can('memberships.pause') && <button data-write className="btn" onClick={resume}><Play size={18} /> {m.membership_status === 'paused' ? 'Resume now' : 'Cancel pause'}</button>}
+            {can('members.write') && <button data-write className="btn ghost" onClick={() => setDialog('edit')}><Pencil size={18} /> Edit member</button>}
+            {can('members.archive') && <button data-write className="btn ghost" onClick={() => setDialog('archive')}><Archive size={18} /> Archive member</button>}
+            {role === 'owner' && <button data-write className="btn ghost danger" onClick={() => setDialog('delete')}><Trash2 size={18} /> Delete member permanently</button>}
             <a className="btn ghost" href={`tel:${m.phone}`}><Phone size={18} /> Call</a>
             <WhatsAppButton small={false} phone={m.phone} {...reminderFor(m, canMoney)} />
           </div>
         )}
         {archived && <div className="row">
-          {can('members.archive') && <button className="btn" onClick={() =>
+          {can('members.archive') && <button data-write className="btn" onClick={() =>
             rpc('set_member_status', { p_gym: gym.id, p_member: m.id, p_status: 'active', p_reason: 'Restored from archive' })
               .then(refresh).then(() => toast('Member restored')).catch((e) => toast(errorMessage(e), 'bad'))}>
             Restore member
           </button>}
-          {can('members.write') && <button className="btn ghost" onClick={() => setDialog('edit')}><Pencil size={16} /> Edit member</button>}
-          {role === 'owner' && <button className="btn ghost danger" onClick={() => setDialog('delete')}><Trash2 size={16} /> Delete member permanently</button>}
+          {can('members.write') && <button data-write className="btn ghost" onClick={() => setDialog('edit')}><Pencil size={16} /> Edit member</button>}
+          {role === 'owner' && <button data-write className="btn ghost danger" onClick={() => setDialog('delete')}><Trash2 size={16} /> Delete member permanently</button>}
           <Link className="btn ghost" to={`${base}/members?filter=archived`}>Archived members</Link>
         </div>}
       </div>
@@ -131,10 +132,10 @@ export function MemberDetail() {
                           {reversed ? <span className="badge bad">Archived / reversed</span> : (
                             <span className="row" style={{ gap: 6 }}>
                               {can('payments.reverse') && can('payments.record') && (
-                                <button className="btn small ghost" onClick={() => setDialog({ editPayment: p })}><Pencil size={14} /> Edit</button>
+                                <button data-write className="btn small ghost" onClick={() => setDialog({ editPayment: p })}><Pencil size={14} /> Edit</button>
                               )}
                               {can('payments.reverse') && (
-                                <button className="btn small ghost danger" onClick={() => setDialog({ reverse: p.id })}><Trash2 size={14} /> Delete</button>
+                                <button data-write className="btn small ghost danger" onClick={() => setDialog({ reverse: p.id })}><Trash2 size={14} /> Delete</button>
                               )}
                             </span>
                           )}
@@ -159,7 +160,7 @@ export function MemberDetail() {
                     </span>
                     {mm.status === 'cancelled' && <span className="badge neutral">Cancelled</span>}
                     {mm.status === 'active' && !archived && can('memberships.edit_dates') && (
-                      <button className="btn small ghost" onClick={() => setDialog({ editDates: mm })}><CalendarCog size={14} /> Edit dates</button>
+                      <button data-write className="btn small ghost" onClick={() => setDialog({ editDates: mm })}><CalendarCog size={14} /> Edit dates</button>
                     )}
                   </li>
                 ))}
@@ -181,7 +182,7 @@ export function MemberDetail() {
                       </span>
                     </span>
                     {c.status === 'open' && can('charges.void') && (
-                      <button className="btn small ghost" onClick={() => setDialog({ voidCharge: c.id })}>Void</button>
+                      <button data-write className="btn small ghost" onClick={() => setDialog({ voidCharge: c.id })}>Void</button>
                     )}
                   </li>
                 ))}

@@ -24,6 +24,11 @@ import { CycleSwitch, PlanCards, taxLine } from './PlanCards';
 import { statusLine } from './status';
 import { LEGAL } from '../../../supabase/functions/_shared/legal';
 import { LegalLinks, legalHref } from '../legal/LegalPage';
+import { LangSwitch } from '../../components/end-notice/LangSwitch';
+import { dateTimeEn, dateTimeMl } from '../../components/end-notice/endDates';
+import { useLang, type Lang } from '../../lib/lang';
+import { billingWords, type BillingWords } from './billingWords';
+import { periodEnd, periodStart } from './periodDates';
 
 const day = (iso: string | null | undefined) => (iso && iso !== 'infinity' ? formatDate(iso.slice(0, 10)) : '');
 
@@ -42,6 +47,8 @@ export function BillingPage() {
   const [cycle, setCycle] = useState<Cycle>(ent?.billing_cycle ?? 'monthly');
   const [choice, setChoice] = useState<PublicPlan | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const [lang, setLang] = useLang();
+  const w = billingWords(lang);
 
   const pricing = useQuery({ queryKey: ['public-pricing'], queryFn: loadPricing, staleTime: 5 * 60_000 });
   const payments = useQuery({ queryKey: ['saas-payments', gym.id], queryFn: () => loadSubscriptionPayments(gym.id), enabled: owner });
@@ -84,21 +91,50 @@ export function BillingPage() {
     const price = cycle === 'monthly' ? p.monthly_paise : p.annual_paise;
     if (!owner) return null;
     if (!price) return <button className="btn block" disabled>Not sold {cycle === 'monthly' ? 'monthly' : 'yearly'}</button>;
-    let label = 'Choose ' + p.name;
+    let label = w.choose(p.name, formatINR(price));
     if (paidPeriod && ent.plan_id === p.id && ent.billing_cycle === cycle) label = 'Pay for next period';
-    else if (paidPeriod && (rankOf(p.id) < rankOf(ent.plan_id) || (p.id === ent.plan_id && cycle === 'monthly' && ent.billing_cycle === 'annual'))) label = `Switch at period end`;
+    // While the plan still runs a smaller plan waits for its end; in the 2 days after the end it is just chosen and paid.
+    else if (paidPeriod && ent.effective_state === 'ACTIVE' && (rankOf(p.id) < rankOf(ent.plan_id) || (p.id === ent.plan_id && cycle === 'monthly' && ent.billing_cycle === 'annual'))) label = `Switch at period end`;
     else if (paidPeriod) label = `Upgrade to ${p.name}`;
-    return <button className={`btn block ${p.id === 'growth' ? 'primary' : ''}`} onClick={() => setChoice(p)}>{label}</button>;
+    return <button className={`btn block plan-go ${p.id === 'growth' ? 'primary' : ''}`} onClick={() => setChoice(p)}>{label}</button>;
   };
 
+  // While a plan-end notice is active the plans come straight after the card (fix 5).
+  const notice = ent.end_notice ?? null;
+  const ended = !!notice && notice.stage !== 'ending';
+  const byText = notice ? (lang === 'ml' ? dateTimeMl(notice.pay_by) : dateTimeEn(notice.pay_by)) : '';
   const membersPct = ent.limits.members ? Math.min(100, Math.round((ent.usage.members / ent.limits.members) * 100)) : 0;
   const staffPct = ent.limits.staff ? Math.min(100, Math.round((ent.usage.staff / ent.limits.staff) * 100)) : 0;
 
+  const plans = owner && (
+        <section className="stack" aria-label="Plans">
+          <div className="card-head"><h2>{paidPeriod && !ended ? w.changeOrRenew : w.choosePlan}</h2></div>
+          {pricing.isPending ? <Loading rows={4} /> : pricing.error ? <Notice tone="bad">{errorMessage(pricing.error)}</Notice> : (
+            <>
+              <CycleSwitch cycle={cycle} onChange={setCycle} pricing={pricing.data} />
+              <PlanCards pricing={pricing.data} cycle={cycle} current={currentPlan && paidPeriod ? ent.plan_id : null} action={actionFor} compact={!!notice} />
+              <p className="terms">{taxLine(pricing.data.terms)} Nothing renews by itself: each payment buys one period, and we remind you before it ends.</p>
+            </>
+          )}
+        </section>
+      
+  );
+
   return (
     <div className="stack lg" style={{ maxWidth: 1080 }}>
-      <div className="page-head"><h1>Subscription</h1></div>
+      <div className="page-head billing-head"><h1>{w.pageTitle}</h1><LangSwitch lang={lang} onChange={setLang} /></div>
 
-      <section className="sub-hero" aria-label="Current subscription">
+      {returned && owner && <ReturnState w={w} lang={lang} pending={check.isPending} error={check.isError ? errorMessage(check.error) : null}
+        result={result} amount={receipt ? formatINR(receipt.amount_paise) : null} email={pricing.data?.terms.support_email ?? 'support@xelorsoft.com'}
+        onCheck={() => check.mutate(returned)} />}
+
+      {ended ? (
+        <section className="sub-hero ended" aria-label="Current subscription" data-testid="sub-card">
+          <h2>{notice!.stage === 'view_only' ? w.cardViewOnly : w.cardEnded(notice!.kind === 'trial')}</h2>
+          <p className="ended-text">{notice!.stage === 'view_only' ? w.cardViewOnlyText : w.cardEndedText(byText)}</p>
+        </section>
+      ) : (
+      <section className="sub-hero" aria-label="Current subscription" data-testid="sub-card">
         <span className="eyebrow">XS Gym plan</span>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
           <h2>{ent.plan_name ?? 'XS Gym'}{ent.billing_cycle && paidPeriod ? <small style={{ fontWeight: 500, fontSize: '1rem' }}> · {ent.billing_cycle === 'annual' ? 'yearly' : 'monthly'}</small> : null}</h2>
@@ -107,46 +143,33 @@ export function BillingPage() {
         <span className="when">{statusLine(ent)}</span>
         {ent.provisional && ent.effective_state !== 'TRIALING' && <span className="provisional-pill">Provisional plan terms</span>}
       </section>
+      )}
 
       {owner && receiptFor && receiptFor === returned && result?.status === 'paid' && (
-        <Sheet title="Payment received" onClose={dismissReceipt}>
+        <Sheet title={w.paidTitle} onClose={dismissReceipt}>
           <div className="stack lg gym-receipt">
             <CircleCheck size={52} strokeWidth={1.7} aria-hidden />
             <div role="status">
-              <h2>{receipt ? formatINR(receipt.amount_paise) + ' paid' : 'Payment successful'}</h2>
+              <h2>{receipt ? w.paidAmount(formatINR(receipt.amount_paise)) : w.paidTitle}</h2>
               <p className="muted">{gym.name}</p>
             </div>
             <div className="profile-plan">
               <strong>XS Gym{ent?.plan_name ? ' ' + ent.plan_name : ''}{receipt ? (receipt.months >= 12 ? ' · Yearly' : ' · Monthly') : ''}</strong>
-              {result.paid_until && <p>Paid until {day(result.paid_until)}</p>}
-              {result.invoice && <p>{result.invoice}</p>}
-              {receipt?.mode === 'test' && <small>Test payment</small>}
+              {result.paid_until && <p>{w.worksUntil(periodEnd(result.paid_until, receipt?.period_start, lang))}</p>}
+              {result.invoice && <p>{w.receiptNo} {result.invoice}</p>}
+              {receipt?.mode === 'test' && <small>{w.testPayment}</small>}
             </div>
-            <button type="button" className="btn primary" onClick={dismissReceipt}>Done</button>
+            <button type="button" className="btn primary" onClick={dismissReceipt}>{w.done}</button>
           </div>
         </Sheet>
       )}
-      {returned && owner && (
-        check.isPending ? <Notice>Checking your payment with Razorpay…</Notice>
-        : check.isError ? <Notice tone="bad">{errorMessage(check.error)}</Notice>
-        : result?.status === 'paid' && result.grants_access === false ? <Notice tone="warn">Test payment received ({result.invoice}). Test payments don’t change your plan.</Notice>
-        : result?.status === 'paid' ? <Notice tone="ok">Payment received{result.invoice ? ` — ${result.invoice}` : ''}. Paid until {day(result.paid_until)}. Thank you!</Notice>
-        : result?.status === 'created' ? (
-          <Notice tone="warn">
-            The payment is not finished yet. If you paid, it can take a minute to show.{' '}
-            <button type="button" className="btn small" onClick={() => check.mutate(returned)}><RefreshCw size={14} /> Check again</button>
-          </Notice>
-        )
-        : result ? <Notice tone="warn">That payment link has {result.status === 'expired' ? 'expired' : 'been cancelled'}. Start a new payment below.</Notice>
-        : null
-      )}
-
-      {!canWrite && (
+      {!canWrite && !notice && (
         <Notice tone="warn">
           Changes are paused, but nothing is deleted. {owner ? 'Choose a plan below to continue.' : 'Ask the gym owner to renew.'}
         </Notice>
       )}
 
+{notice && plans}
       <section className="card stack">
         <h2>Usage</h2>
         <div className="meters">
@@ -168,19 +191,7 @@ export function BillingPage() {
         )}
       </section>
 
-      {owner && (
-        <section className="stack" aria-label="Plans">
-          <div className="card-head"><h2>{paidPeriod ? 'Change or renew' : 'Choose a plan'}</h2></div>
-          {pricing.isPending ? <Loading rows={4} /> : pricing.error ? <Notice tone="bad">{errorMessage(pricing.error)}</Notice> : (
-            <>
-              <CycleSwitch cycle={cycle} onChange={setCycle} pricing={pricing.data} />
-              <PlanCards pricing={pricing.data} cycle={cycle} current={currentPlan && paidPeriod ? ent.plan_id : null} action={actionFor} />
-              <p className="terms">{taxLine(pricing.data.terms)} Nothing renews by itself: each payment buys one period, and we remind you before it ends.</p>
-            </>
-          )}
-        </section>
-      )}
-
+{!notice && plans}
       {owner && <BillingDetails />}
 
       {owner && (
@@ -244,21 +255,45 @@ export function BillingPage() {
 
       {!owner && <p className="terms">Only the gym owner can change or pay for the subscription.</p>}
 
-      {choice && <CheckoutSheet plan={choice} cycle={cycle} onClose={() => setChoice(null)} onScheduled={async () => { setChoice(null); await refresh(); toast('Change scheduled'); }} />}
+      {choice && <CheckoutSheet lang={lang} plan={choice} cycle={cycle} onClose={() => setChoice(null)} onScheduled={async () => { setChoice(null); await refresh(); toast('Change scheduled'); }} />}
       {cancelling && <CancelSheet onClose={() => setCancelling(false)} onDone={async () => { setCancelling(false); await refresh(); toast('Subscription cancelled'); }} />}
     </div>
   );
 }
 
-/** Exact time in India time; a period that starts at 23:59:59 is shown from the next minute. */
-function whenIST(iso: string, edge: 'start' | 'end') {
-  const t = Date.parse(iso) + (edge === 'start' ? 1000 : -1000);
-  const f = new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
-  return f.format(new Date(Math.floor(t / 60000) * 60000)).replace(/\s*(am|pm)$/i, (_, x: string) => ` ${x.toLowerCase()}`);
+type ReturnResult = Awaited<ReturnType<typeof checkSubscriptionPayment>>;
+
+/** Back from Razorpay: one message, nothing to pay above it (fix 13). */
+function ReturnState({ w, lang, pending, error, result, amount, email, onCheck }: {
+  w: BillingWords; lang: Lang; pending: boolean; error: string | null; result: ReturnResult | null; amount: string | null; email: string; onCheck: () => void;
+}) {
+  if (pending) return <div data-testid="return-state"><Notice>{w.checking}</Notice></div>;
+  if (error) return <div data-testid="return-state"><Notice tone="bad">{error}</Notice></div>;
+  if (!result) return null;
+  if (result.status === 'paid' && result.grants_access === false) return <div data-testid="return-state"><Notice tone="warn">{w.testNoChange(result.invoice ?? '')}</Notice></div>;
+  if (result.status === 'paid') {
+    return (
+      <div data-testid="return-state"><Notice tone="ok">
+        <b>{w.paidTitle}</b>{amount ? ` · ${w.paidAmount(amount)}` : ''}{result.paid_until ? ` · ${w.worksUntil(periodEnd(result.paid_until, null, lang))}` : ''}
+      </Notice></div>
+    );
+  }
+  if (result.status === 'created') {
+    return (
+      <div data-testid="return-state"><Notice tone="warn">
+        <span className="return-wait">
+          <span><b>{w.notConfirmedTitle}</b> {w.notConfirmedText(email)}</span>
+          <button type="button" className="btn check-again" onClick={onCheck}><RefreshCw size={16} /> {w.checkAgain}</button>
+        </span>
+      </Notice></div>
+    );
+  }
+  return <div data-testid="return-state"><Notice tone="warn">{w.cancelled}</Notice></div>;
 }
 
-function CheckoutSheet({ plan, cycle, onClose, onScheduled }: { plan: PublicPlan; cycle: Cycle; onClose: () => void; onScheduled: () => void }) {
+function CheckoutSheet({ lang, plan, cycle, onClose, onScheduled }: { lang: Lang; plan: PublicPlan; cycle: Cycle; onClose: () => void; onScheduled: () => void }) {
   const { gym } = useGym();
+  const w = billingWords(lang);
   const quote = useQuery({ queryKey: ['saas-quote', gym.id, plan.id, cycle], queryFn: () => quoteCheckout(gym.id, plan.id, cycle), retry: false });
   const downgrade = !!quote.error && /smaller plan/.test((quote.error as { message?: string }).message ?? '');
   // The Terms box always starts empty; no payment without it.
@@ -276,9 +311,21 @@ function CheckoutSheet({ plan, cycle, onClose, onScheduled }: { plan: PublicPlan
     onError: (e) => { if (/changed since/.test(errorMessage(e))) void quote.refetch(); },
   });
   const schedule = useMutation({ mutationFn: () => schedulePlanChange(gym.id, plan.id, cycle), onSuccess: onScheduled });
+  // Pay without the tick: no payment; show the box and outline it.
+  const agreeRef = useRef<HTMLLabelElement>(null);
+  const [attention, setAttention] = useState(false);
+  const onPay = () => {
+    if (!agreed) {
+      setAttention(true);
+      agreeRef.current?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      agreeRef.current?.querySelector('input')?.focus({ preventScroll: true });
+      return;
+    }
+    pay.mutate();
+  };
   const q = quote.data;
   return (
-    <Sheet title={`${plan.name} · ${cycle === 'annual' ? 'yearly' : 'monthly'}`} onClose={onClose}>
+    <Sheet title={`${plan.name} · ${w.month(cycle === 'annual' ? 12 : 1)}`} onClose={onClose}>
       {quote.isPending ? <Loading rows={3} /> : downgrade ? (
         <div className="stack">
           <p>Smaller plans start when your current paid period ends, so you never lose days you paid for.</p>
@@ -286,31 +333,40 @@ function CheckoutSheet({ plan, cycle, onClose, onScheduled }: { plan: PublicPlan
           <button className="btn primary block" onClick={() => schedule.mutate()} disabled={schedule.isPending}>Switch to {plan.name} at period end</button>
         </div>
       ) : quote.error ? <Notice tone="bad">{errorMessage(quote.error)}</Notice> : q && (
-        <div className="stack">
+        <div className="stack pay-sheet" lang={lang}>
           {q.provisional && <Notice tone="warn">Provisional price. Online payment opens once Xelorsoft confirms prices; until then only test payments work.</Notice>}
-          <div className="quote">
-            <div className="line"><span>{plan.name}, {q.months >= 12 ? '12 months' : '1 month'}</span><span>{formatINR(q.list_price_paise)}</span></div>
-            {q.credit_paise > 0 && <div className="line"><span>Credit for unused days of your current plan</span><span>−{formatINR(q.credit_paise)}</span></div>}
-            {q.amount_paise !== q.list_price_paise - q.credit_paise && <div className="line"><span>GST</span><span>{formatINR(q.amount_paise - (q.list_price_paise - q.credit_paise))}</span></div>}
-            <div className="line total"><span>You pay now</span><span>{formatINR(q.amount_paise)}</span></div>
-          </div>
-          <p className="terms">
-            {q.starts_at_payment
-              ? <span data-testid="paid-period">Paid period: <b>starts when you pay</b> and runs {q.months >= 12 ? '12 months' : '1 month'}.</span>
-              : <span data-testid="paid-period">Paid period: <b>{whenIST(q.period_start, 'start')}</b> to <b>{whenIST(q.period_end, 'end')}</b> (India time).</span>}
-            {' '}Nothing renews automatically.
-          </p>
-          <p className="terms refund-short">{LEGAL.refundShort} <a href={legalHref('refunds')} target="_blank" rel="noopener">Full refund policy</a></p>
+          {(q.credit_paise > 0 || q.amount_paise !== q.list_price_paise) && (
+            <div className="quote">
+              <div className="line"><span>{plan.name}, {w.month(q.months)}</span><span>{formatINR(q.list_price_paise)}</span></div>
+              {q.credit_paise > 0 && <div className="line"><span>Credit for unused days of your current plan</span><span>−{formatINR(q.credit_paise)}</span></div>}
+              {q.amount_paise !== q.list_price_paise - q.credit_paise && <div className="line"><span>GST</span><span>{formatINR(q.amount_paise - (q.list_price_paise - q.credit_paise))}</span></div>}
+            </div>
+          )}
+          {/* Three rows (fix 8): what to pay, when it starts, when it ends. Dates from the server. */}
+          <dl className="pay-rows" data-testid="paid-period">
+            <div className="pay-row total"><dt>{w.toPay}</dt><dd>{formatINR(q.amount_paise)}</dd></div>
+            <div className="pay-row"><dt>{w.starts}</dt><dd>{q.starts_at_payment ? w.startsWhenYouPay : periodStart(q.period_start, lang)}</dd></div>
+            <div className="pay-row"><dt>{w.ends}</dt><dd>{q.starts_at_payment ? w.endsAfter(q.months) : periodEnd(q.period_end, q.period_start, lang)}</dd></div>
+          </dl>
+          {!!q.carry_paise && !!q.bonus_days && <Notice tone="ok"><span data-testid="carry-line">{w.carry(formatINR(q.carry_paise), q.bonus_days, plan.name)}</span></Notice>}
+          <p className="terms">{w.noRenew}</p>
+          {/* Legal text: English until the lawyer gives a Malayalam version. */}
+          <p className="terms refund-short" lang="en">{LEGAL.refundShort} <a href={legalHref('refunds')} target="_blank" rel="noopener">Full refund policy</a></p>
           <LegalLinks />
-          <label className="agree">
-            <input type="checkbox" checked={agreed} onChange={(e) => setAgreed(e.target.checked)} />
+          {/* The whole row is the tick (fix 9); it starts empty, and the server checks it too. */}
+          <label className={`agree${attention ? ' attention' : ''}`} ref={agreeRef} lang="en">
+            <input type="checkbox" checked={agreed} onChange={(e) => { setAgreed(e.target.checked); if (e.target.checked) setAttention(false); }} />
             <span>{LEGAL.acceptLabel}</span>
           </label>
           {pay.error && <Notice tone="bad">{errorMessage(pay.error)}</Notice>}
-          <button className="btn primary block" onClick={() => pay.mutate()} disabled={pay.isPending || !agreed}>
-            <CreditCard size={16} /> {pay.isPending ? 'Opening Razorpay…' : `Pay ${formatINR(q.amount_paise)} with Razorpay`}
-          </button>
-          <p className="terms" style={{ textAlign: 'center' }}>UPI, card or net banking on Razorpay’s secure page. You come back here afterwards.</p>
+          {/* Pay stays at the bottom of the sheet (fix 9). Without the tick it explains and points at the box (fix 10). */}
+          <div className="sheet-foot">
+            {!agreed && <p className="tick-first" id="tick-first" role="status">{w.tickFirst}</p>}
+            <button className="btn primary block pay-go" onClick={onPay} disabled={pay.isPending} aria-describedby={agreed ? undefined : 'tick-first'}>
+              <CreditCard size={18} /> {pay.isPending ? w.opening : w.pay(formatINR(q.amount_paise))}
+            </button>
+            <p className="terms pay-next">{w.next}</p>
+          </div>
         </div>
       )}
     </Sheet>

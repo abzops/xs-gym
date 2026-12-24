@@ -124,3 +124,42 @@
 .defs { font-size: var(--t-sm); color: var(--graphite); display: grid; gap: 6px; }
 .defs b { color: var(--ink); }
 .json { font-family: var(--mono); font-size: 11px; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--graphite); max-height: 160px; overflow: auto; }
+
+/* ---------- plan-end and pay screens (UX review 24 Dec 2026) ---------- */
+.billing-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 12px; flex-wrap: wrap; }
+/* The title never gets cut: the switch moves below it when they don't fit side by side. */
+.billing-head h1 { flex: 1 1 auto; min-width: min(100%, max-content); white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.plan-go { min-height: 3.25rem; font-size: 1.0625rem; white-space: normal; }
+/* Plan-end notice: the price and its button come first, at every size (the features follow). */
+.plan-grid.compact .plan-card .grow { display: none; }
+.plan-grid.compact .plan-card { gap: 12px; }
+.plan-grid.compact .plan-top { order: 0; }
+.plan-grid.compact .tagline { order: 1; }
+.plan-grid.compact .plan-price { order: 2; }
+.plan-grid.compact .plan-price-note { order: 3; }
+.plan-grid.compact .plan-action { order: 4; }
+.plan-grid.compact .provisional-pill { order: 5; }
+.plan-grid.compact .plan-feats { order: 6; }
+@media (max-width: 719px) { .plan-grid.compact .tagline { display: none; } }
+.sub-hero.ended { gap: 8px; }
+.sub-hero.ended h2 { font-size: 1.5rem; }
+.sub-hero.ended .ended-text { margin: 0; color: #fff; font-size: 1.0625rem; line-height: 1.55; }
+
+/* Pay sheet: three rows, Pay fixed at the bottom of the sheet. */
+.pay-rows { margin: 0; display: grid; gap: 10px; }
+.pay-row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.pay-row dt { color: var(--graphite); font-size: 1.0625rem; }
+.pay-row dd { margin: 0; font-size: 1.0625rem; font-weight: 600; text-align: right; }
+.pay-row.total dd { font-size: 1.75rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.sheet-foot {
+  position: sticky; bottom: calc(-22px - env(safe-area-inset-bottom)); z-index: 1;
+  margin: 4px -18px calc(-22px - env(safe-area-inset-bottom)); padding: 12px 18px calc(16px + env(safe-area-inset-bottom));
+  background: var(--paper); border-top: 1px solid var(--hair); display: grid; gap: 8px;
+}
+@media (min-width: 720px) { .sheet-foot { bottom: -26px; margin: 4px -26px -26px; padding: 12px 26px 20px; } }
+.pay-go { min-height: 3.25rem; font-size: 1.125rem; }
+.pay-next { text-align: center; margin: 0; }
+
+/* Back from Razorpay, money not confirmed: words, then one button. */
+.return-wait { display: grid; gap: 10px; }
+.check-again { min-height: 3rem; justify-self: start; }
