@@ -12,7 +12,7 @@ import { rpc, supabase } from '../../lib/supabase';
 import { canRecord, MAX_MS, MicError, startRecording, type Clip, type Recording } from './recorder';
 import './ai.css';
 
-type Lang = 'en' | 'ml';
+import { useLang, type Lang } from '../../lib/lang';
 type Pending = { id: string; tool: string; args: Record<string, unknown>; title: string; titleMl: string; lines: string[]; danger?: boolean };
 type Action = { tool: string; ok: boolean; summary: string; summaryMl?: string; undo?: { rpc: string; args: Record<string, unknown> }; undone?: boolean };
 type Turn = {
@@ -24,7 +24,6 @@ type Turn = {
 type AgentReply = { reply?: string; heard?: string; pending?: Pending[]; actions?: Action[]; navigate?: string; changed?: string[] };
 type MicState = 'idle' | 'starting' | 'recording';
 
-const LANG_KEY = 'xs-ai-lang';
 const ICONS: Record<string, LucideIcon> = {
   record_payment: Wallet, sell_plan: CalendarPlus, add_member: UserPlus, update_member: UserPen,
   set_member_status: Archive, cancel_membership: CalendarX, reverse_payment: Undo2, void_charge: Ban,
@@ -61,7 +60,8 @@ export function XsAiPanel({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
-  const [lang, setLang] = useState<Lang>(() => { try { return localStorage.getItem(LANG_KEY) === 'en' ? 'en' : 'ml'; } catch { return 'ml'; } });
+  // The app's one language setting (default English); the switch here changes it everywhere.
+  const [lang, setLang] = useLang();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [busy, setBusy] = useState(false);
   const [text, setText] = useState('');
@@ -79,7 +79,6 @@ export function XsAiPanel({ onClose }: { onClose: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const undoBusy = useRef(new Set<string>());
 
-  useEffect(() => { try { localStorage.setItem(LANG_KEY, lang); } catch { /* storage blocked */ } }, [lang]);
   useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' }); }, [turns, busy]);
   useEffect(() => {
     if (mic !== 'recording') { setSeconds(0); return; }

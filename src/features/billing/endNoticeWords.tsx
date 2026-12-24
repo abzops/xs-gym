@@ -9,8 +9,14 @@ export type NoticePrice = { amount: string; yearly: boolean; plan?: string } | n
 
 const trial = (n: EndNotice) => n.kind === 'trial';
 
-/** Banner: English line, then Malayalam line. `payHref` = the owner's Subscription page; null for staff. */
-export function bannerWords(n: EndNotice, payHref: string | null): BannerWords {
+/** Banner, in the app's one language. `payHref` = the owner's Subscription page; null for staff. */
+export function bannerWords(n: EndNotice, payHref: string | null, lang: 'en' | 'ml' = 'en'): BannerWords {
+  const w = bannerBoth(n, payHref);
+  return { ...w, lines: w.lines.filter((l) => l.lang === lang),
+    action: w.action && { ...w.action, label: lang === 'ml' ? 'അടയ്ക്കൂ' : w.action.label } };
+}
+
+function bannerBoth(n: EndNotice, payHref: string | null): BannerWords {
   const staff = !payHref;
   const action = payHref ? { label: 'Pay', href: payHref } : undefined;
   const en = (t: string) => ({ lang: 'en', text: t }), ml = (t: string) => ({ lang: 'ml', text: t });

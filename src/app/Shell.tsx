@@ -84,7 +84,7 @@ export function Shell() {
   // The Subscription page's own card says the same, and its Pay would point at itself.
   const banner = notice && onBilling ? null
     : notice
-    ? <EndNoticeBanner words={bannerWords(notice, can('billing.manage') ? `${base}/billing` : null)} />
+    ? <EndNoticeBanner words={bannerWords(notice, can('billing.manage') ? `${base}/billing` : null, lang)} />
     : !canWrite
     ? <Notice tone="warn">Subscription ended. You can view and export, but changes are paused.{can('billing.manage') ? billingLink : ' Ask the gym owner to renew.'}</Notice>
     : ent && !isComplimentary(ent) && (ent.effective_state === 'PAST_DUE' || ent.effective_state === 'GRACE_PERIOD')
@@ -189,7 +189,10 @@ export function Shell() {
 
       <ViewOnlyGuard viewOnly={!!ent && !canWrite} isOwner={can('billing.manage')} base={base} />
       {notice && (
-        <EndNoticePopup show={notice.stage === 'pay_by' || notice.stage === 'last_day'} seenKey={`xs-end-notice:${gym.id}`} day={ent?.today_ist}
+        <EndNoticePopup
+          // Never on the Subscription page: it has the same facts, and on the page back from Razorpay
+          // the popup would cover "don't pay again" with a Pay button (QA 7).
+          show={(notice.stage === 'pay_by' || notice.stage === 'last_day') && !onBilling} seenKey={`xs-end-notice:${gym.id}`} day={ent?.today_ist}
           words={popupWords(notice, can('billing.manage'), noticePrice(ent, pricing.data))} lang={lang} onLang={setLang}
           onPrimary={() => navigate(`${base}/billing`)} />
       )}

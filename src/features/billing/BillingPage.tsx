@@ -10,7 +10,7 @@ import { useGym } from '../../app/gym';
 import { Field, Loading, Notice, Sheet, useToast } from '../../components/ui';
 import {
   cancelPlanChange, cancelSubscription, checkSubscriptionPayment, isComplimentary, loadBillingProfile, loadInvoices, loadPricing,
-  loadSubscriptionPayments, quoteCheckout, resumeSubscription, saveBillingProfile, schedulePlanChange, startCheckout,
+  loadSubscriptionPayments, quoteCheckout, resumeSubscription, saveBillingProfile, startCheckout,
   STATE_LABEL, STATE_TONE, type BillingProfile, type Cycle, type PublicPlan, type SaasPayment,
 } from '../../lib/billingApi';
 import { csvAmount, downloadCSV } from '../../lib/csv';
@@ -26,7 +26,7 @@ import { LangSwitch } from '../../components/end-notice/LangSwitch';
 import { dateTimeEn, dateTimeMl } from '../../components/end-notice/endDates';
 import { useLang, type Lang } from '../../lib/lang';
 import { billingWords, type BillingWords } from './billingWords';
-import { periodEnd, periodStart } from './periodDates';
+import { periodDay, periodEnd, periodStart } from './periodDates';
 
 const day = (iso: string | null | undefined) => (iso && iso !== 'infinity' ? formatDate(iso.slice(0, 10)) : '');
 
@@ -89,11 +89,10 @@ export function BillingPage() {
     const price = cycle === 'monthly' ? p.monthly_paise : p.annual_paise;
     if (!owner) return null;
     if (!price) return <button className="btn block" disabled>Not sold {cycle === 'monthly' ? 'monthly' : 'yearly'}</button>;
+    // Every plan can be paid now (QA 8, 9, small 2): a smaller plan or cycle is added after the paid time.
     let label = w.choose(p.name, formatINR(price));
-    if (paidPeriod && ent.plan_id === p.id && ent.billing_cycle === cycle) label = 'Pay for next period';
-    // While the plan still runs a smaller plan waits for its end; in the 2 days after the end it is just chosen and paid.
-    else if (paidPeriod && ent.effective_state === 'ACTIVE' && (rankOf(p.id) < rankOf(ent.plan_id) || (p.id === ent.plan_id && cycle === 'monthly' && ent.billing_cycle === 'annual'))) label = `Switch at period end`;
-    else if (paidPeriod) label = `Upgrade to ${p.name}`;
+    if (paidPeriod && ent.plan_id === p.id && ent.billing_cycle === cycle) label = w.payNext(formatINR(price));
+    else if (paidPeriod && ent.effective_state === 'ACTIVE' && (rankOf(p.id) > rankOf(ent.plan_id) || (p.id === ent.plan_id && cycle === 'annual' && ent.billing_cycle === 'monthly'))) label = w.upgradeTo(p.name, formatINR(price));
     return <button className={`btn block plan-go ${p.id === 'growth' ? 'primary' : ''}`} onClick={() => setChoice(p)}>{label}</button>;
   };
 
@@ -139,6 +138,7 @@ export function BillingPage() {
           <span className={`badge ${isComplimentary(ent) ? 'ok' : STATE_TONE[ent.effective_state]}`}>{isComplimentary(ent) ? 'Complimentary' : STATE_LABEL[ent.effective_state]}</span>
         </div>
         <span className="when">{statusLine(ent)}</span>
+        {ent.upcoming && <span className="when upcoming" data-testid="upcoming">{w.upcoming(ent.upcoming.plan_name, ent.upcoming.cycle === 'annual' ? w.yearly : w.monthly, periodStart(ent.upcoming.starts_at, lang))}</span>}
         {ent.provisional && ent.effective_state !== 'TRIALING' && <span className="provisional-pill">Provisional plan terms</span>}
       </section>
       )}
@@ -253,7 +253,7 @@ export function BillingPage() {
 
       {!owner && <p className="terms">Only the gym owner can change or pay for the subscription.</p>}
 
-      {choice && <CheckoutSheet lang={lang} plan={choice} cycle={cycle} onClose={() => setChoice(null)} onScheduled={async () => { setChoice(null); await refresh(); toast('Change scheduled'); }} />}
+      {choice && <CheckoutSheet lang={lang} plan={choice} cycle={cycle} onClose={() => setChoice(null)} />}
       {cancelling && <CancelSheet onClose={() => setCancelling(false)} onDone={async () => { setCancelling(false); await refresh(); toast('Subscription cancelled'); }} />}
     </div>
   );
@@ -289,11 +289,10 @@ function ReturnState({ w, lang, pending, error, result, amount, email, onCheck }
   return <div data-testid="return-state"><Notice tone="warn">{w.cancelled}</Notice></div>;
 }
 
-function CheckoutSheet({ lang, plan, cycle, onClose, onScheduled }: { lang: Lang; plan: PublicPlan; cycle: Cycle; onClose: () => void; onScheduled: () => void }) {
+function CheckoutSheet({ lang, plan, cycle, onClose }: { lang: Lang; plan: PublicPlan; cycle: Cycle; onClose: () => void }) {
   const { gym } = useGym();
   const w = billingWords(lang);
   const quote = useQuery({ queryKey: ['saas-quote', gym.id, plan.id, cycle], queryFn: () => quoteCheckout(gym.id, plan.id, cycle), retry: false });
-  const downgrade = !!quote.error && /smaller plan/.test((quote.error as { message?: string }).message ?? '');
   const pay = useMutation({
     mutationFn: () => {
       const back = new URL(window.location.href);
@@ -304,32 +303,29 @@ function CheckoutSheet({ lang, plan, cycle, onClose, onScheduled }: { lang: Lang
     // A deadline passed while the page was open: show the new dates before paying.
     onError: (e) => { if (/changed since/.test(errorMessage(e))) void quote.refetch(); },
   });
-  const schedule = useMutation({ mutationFn: () => schedulePlanChange(gym.id, plan.id, cycle), onSuccess: onScheduled });
   const q = quote.data;
+  // Starts when the customer pays: today, or (view only already) 2 days before, for the 2 extra days used.
+  const usedDays = q?.starts_at_payment ? Math.round((Date.now() - Date.parse(q.period_start)) / 86_400_000) : 0;
   return (
     <Sheet title={`${plan.name} · ${w.month(cycle === 'annual' ? 12 : 1)}`} onClose={onClose}>
-      {quote.isPending ? <Loading rows={3} /> : downgrade ? (
-        <div className="stack">
-          <p>Smaller plans start when your current paid period ends, so you never lose days you paid for.</p>
-          {schedule.error && <Notice tone="bad">{errorMessage(schedule.error)}</Notice>}
-          <button className="btn primary block" onClick={() => schedule.mutate()} disabled={schedule.isPending}>Switch to {plan.name} at period end</button>
-        </div>
-      ) : quote.error ? <Notice tone="bad">{errorMessage(quote.error)}</Notice> : q && (
+      {quote.isPending ? <Loading rows={3} /> : quote.error ? <Notice tone="bad">{errorMessage(quote.error)}</Notice> : q && (
         <div className="stack pay-sheet" lang={lang}>
           {q.provisional && <Notice tone="warn">Provisional price. Online payment opens once Xelorsoft confirms prices; until then only test payments work.</Notice>}
           {(q.credit_paise > 0 || q.amount_paise !== q.list_price_paise) && (
             <div className="quote">
-              <div className="line"><span>{plan.name}, {w.month(q.months)}</span><span>{formatINR(q.list_price_paise)}</span></div>
-              {q.credit_paise > 0 && <div className="line"><span>Credit for unused days of your current plan</span><span>−{formatINR(q.credit_paise)}</span></div>}
-              {q.amount_paise !== q.list_price_paise - q.credit_paise && <div className="line"><span>GST</span><span>{formatINR(q.amount_paise - (q.list_price_paise - q.credit_paise))}</span></div>}
+              <div className="line"><span>{plan.name}, {w.month(q.months)}</span><span className="amt">{formatINR(q.list_price_paise)}</span></div>
+              {q.credit_paise > 0 && <div className="line"><span>{w.credit}</span><span className="amt" data-testid="credit-amt">−{formatINR(q.credit_paise)}</span></div>}
+              {q.amount_paise !== q.list_price_paise - q.credit_paise && <div className="line"><span>{w.gst}</span><span className="amt">{formatINR(q.amount_paise - (q.list_price_paise - q.credit_paise))}</span></div>}
             </div>
           )}
           {/* Three rows (fix 8): what to pay, when it starts, when it ends. Dates from the server. */}
           <dl className="pay-rows" data-testid="paid-period">
             <div className="pay-row total"><dt>{w.toPay}</dt><dd>{formatINR(q.amount_paise)}</dd></div>
-            <div className="pay-row"><dt>{w.starts}</dt><dd>{q.starts_at_payment ? w.startsWhenYouPay : periodStart(q.period_start, lang)}</dd></div>
-            <div className="pay-row"><dt>{w.ends}</dt><dd>{q.starts_at_payment ? w.endsAfter(q.months) : periodEnd(q.period_end, q.period_start, lang)}</dd></div>
+            <div className="pay-row"><dt>{w.starts}</dt><dd>{!q.starts_at_payment ? periodStart(q.period_start, lang) : usedDays >= 1 ? periodDay(q.period_start, 'start', lang) : w.todayWhenYouPay}</dd></div>
+            {/* The real end date, also with extra days (QA 10) */}
+            <div className="pay-row"><dt>{w.ends}</dt><dd data-testid="pay-end">{q.starts_at_payment ? periodDay(q.period_end, 'end', lang) : periodEnd(q.period_end, q.period_start, lang)}</dd></div>
           </dl>
+          {usedDays >= 1 && <p className="terms" data-testid="used-days">{w.usedDays(usedDays)}</p>}
           {!!q.carry_paise && !!q.bonus_days && <Notice tone="ok"><span data-testid="carry-line">{w.carry(formatINR(q.carry_paise), q.bonus_days, plan.name)}</span></Notice>}
           <p className="terms">{w.noRenew}</p>
           {pay.error && <Notice tone="bad">{errorMessage(pay.error)}</Notice>}

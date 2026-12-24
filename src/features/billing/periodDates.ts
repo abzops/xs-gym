@@ -33,3 +33,6 @@ export function periodEnd(end: string, start: string | null | undefined, lang: L
   const clock = start ? !atMidnight(start) : !(parts(shown(end, 'end')).hour === 23 && parts(shown(end, 'end')).minute === 59);
   return label(shown(end, 'end'), lang, clock);
 }
+
+/** Day only ("3 February 2027"): for a period that starts when the customer pays, whose clock time moves with the payment. */
+export function periodDay(iso: string, edge: 'start' | 'end', lang: Lang = 'en'): string { return label(shown(iso, edge), lang, false); }
