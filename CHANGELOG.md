@@ -5,6 +5,7 @@ Versions follow semantic versioning from the first app release.
 
 
 ## Unreleased — plan-end rule (feat/trial-end-notice)
+- UX review fixes, first part (24 Dec 2026): popup in one language at a time with a മലയാളം / English switch (starts in Malayalam unless a language is saved; `src/lib/lang.ts`); price line from the pricing data; two-line banners (English, Malayalam) with a bigger Pay; no banner and no XS AI button on the Subscription page; plans straight after the card while a notice is active, buttons with the price; black card says what happened; pay sheet in three rows (To pay, Starts, Ends) with Pay fixed at the bottom; one date function for the pay sheet, card, payment message and receipt; new back-from-Razorpay messages with no Pay above them.
 - Same rule for every gym: when a trial or paid plan ends, 2 extra days of normal work (one setting, `past_due_days`, now 2), then view-only. The last day ends 23:59 India time.
 - Before the end: banner "Your plan / free trial ends in 2 days", "tomorrow", "today" with Pay for the owner. After the end: popup once a day (English and Malayalam) and a banner; staff see "Please tell the owner".
 - The extra days are not free: paid before or during them, the new period starts at the old end; paid after view-only began, at the payment time.

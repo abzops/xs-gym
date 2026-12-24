@@ -6,18 +6,22 @@ import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router';
 import './end-notice.css';
 
-export type BannerWords = { text: string; tone: 'info' | 'warn' | 'bad'; action?: { label: string; href: string }; hint?: string };
-export type PopupSection = { lang: string; title: string; lines: ReactNode[] };
-export type PopupWords = { sections: PopupSection[]; primary: string; secondary?: string };
+import { LangSwitch, type SwitchLang } from './LangSwitch';
+
+/** Banner: first line bold (English), second line (Malayalam). The app passes every word. */
+export type BannerWords = { lines: { lang: string; text: string }[]; tone: 'info' | 'warn' | 'bad'; action?: { label: string; href: string } };
+/** One language's words for the popup. */
+export type PopupLangWords = { title: string; lines: ReactNode[]; primary: string; secondary?: string };
+export type PopupWords = Record<SwitchLang, PopupLangWords>;
 
 /** Small banner in the page flow: it never covers the tab bar, XS AI or a save button. */
 export function EndNoticeBanner({ words }: { words: BannerWords }) {
   return (
     <div className={`end-banner ${words.tone}`} role="status" data-testid="end-banner">
-      <span className="end-banner-text">{words.text}</span>
-      {words.action
-        ? <NavLink className="end-banner-pay" to={words.action.href}><CreditCard size={16} aria-hidden /> {words.action.label}</NavLink>
-        : words.hint && <span className="end-banner-hint">{words.hint}</span>}
+      <span className="end-banner-text">
+        {words.lines.map((l, i) => <span key={l.lang} lang={l.lang} className={i === 0 ? 'first' : 'second'}>{l.text}</span>)}
+      </span>
+      {words.action && <NavLink className="end-banner-pay" to={words.action.href}><CreditCard size={18} aria-hidden /> {words.action.label}</NavLink>}
     </div>
   );
 }
@@ -47,8 +51,8 @@ function busy(): boolean {
  * Shows once per `day` (the server's India date) for `seenKey`, never over an open sheet or a
  * half-filled form. Closed with one tap, phone Back or Escape. `onPrimary` runs after it closes.
  */
-export function EndNoticePopup({ show, seenKey, day, words, onPrimary }:
-  { show: boolean; seenKey: string; day: string | null | undefined; words: PopupWords; onPrimary?: () => void }) {
+export function EndNoticePopup({ show, seenKey, day, words, lang, onLang, onPrimary }:
+  { show: boolean; seenKey: string; day: string | null | undefined; words: PopupWords; lang: SwitchLang; onLang: (l: SwitchLang) => void; onPrimary?: () => void }) {
   const [open, setOpen] = useState(false);
   const pushed = useRef(false);
   const primary = useRef(false);
@@ -98,19 +102,20 @@ export function EndNoticePopup({ show, seenKey, day, words, onPrimary }:
   useEffect(() => { if (open) first.current?.focus({ preventScroll: true }); }, [open]);
 
   if (!open) return null;
+  const w = words[lang];
+  // Three parts: language switch (fixed), text (the only part that scrolls), buttons (fixed).
   return createPortal(
     <div className="end-overlay">
       <div className="end-backdrop" onClick={() => close()} aria-hidden />
-      <div className="end-dialog" role="alertdialog" aria-modal="true" aria-labelledby="end-title-0">
-        {words.sections.map((s, i) => (
-          <section key={s.lang} lang={s.lang}>
-            <h2 id={`end-title-${i}`}>{s.title}</h2>
-            {s.lines.map((l, j) => <p key={j}>{l}</p>)}
-          </section>
-        ))}
+      <div className="end-dialog" role="alertdialog" aria-modal="true" aria-labelledby="end-title" lang={lang}>
+        <div className="end-head"><LangSwitch lang={lang} onChange={onLang} /></div>
+        <div className="end-body" data-testid="end-body">
+          <h2 id="end-title">{w.title}</h2>
+          {w.lines.map((l, j) => <p key={j}>{l}</p>)}
+        </div>
         <div className="end-actions">
-          <button ref={first} className="btn primary" onClick={() => close(!!words.secondary)}>{words.primary}</button>
-          {words.secondary && <button className="btn" onClick={() => close()}>{words.secondary}</button>}
+          <button ref={first} className="btn primary" onClick={() => close(!!w.secondary)}>{w.primary}</button>
+          {w.secondary && <button className="btn" onClick={() => close()}>{w.secondary}</button>}
         </div>
       </div>
     </div>,

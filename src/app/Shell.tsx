@@ -1,13 +1,15 @@
 import {
   BarChart3, ClipboardList, CreditCard, Home, Inbox, LogOut, Menu, Receipt, Settings, Sparkles, Users, Wallet,
 } from 'lucide-react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { AppearanceButton, AppearanceControl } from '../components/Appearance';
 import { Logo, Notice, Sheet } from '../components/ui';
 import { daysBetween, formatDate, todayInGym } from '../lib/dates';
-import { isComplimentary } from '../lib/billingApi';
+import { isComplimentary, loadPricing } from '../lib/billingApi';
+import { useLang } from '../lib/lang';
+import { noticePrice } from '../features/billing/noticePrice';
 import { setTransition } from '../lib/motion';
 import { pageModules, prefetchSection } from '../lib/sections';
 import { supabase } from '../lib/supabase';
@@ -67,13 +69,20 @@ export function Shell() {
   const onOverflowRoute = overflow.some((n) => location.pathname.startsWith(link(n)));
   const notice = ent?.end_notice ?? null;
   const navigate = useNavigate();
+  const [lang, setLang] = useLang();
+  const onBilling = location.pathname === `${base}/billing`;
+  // The popup's price comes from the pricing data (owner only); left out if it does not load.
+  const pricing = useQuery({ queryKey: ['public-pricing'], queryFn: loadPricing, staleTime: 5 * 60_000,
+    enabled: !!notice && can('billing.manage') && (notice.stage === 'pay_by' || notice.stage === 'last_day') });
   const trialEnds = ent ? (ent.effective_state === 'TRIALING' && (!notice || notice.stage === 'ending') ? ent.trial_ends_at : null)
     : subscription?.status === 'trial' ? subscription.trial_ends_at : null;
   // Server date when it sends one, so a wrong phone clock does not change the count.
   const trialDays = trialEnds ? Math.max(0, daysBetween(ent?.today_ist ?? todayInGym(gym.timezone), trialEnds.slice(0, 10))) : null;
   const billingLink = can('billing.manage') ? <> <NavLink to={`${base}/billing`}><b>{canWrite ? 'See plans' : 'Renew now'}</b></NavLink></> : null;
   const day = (iso: string | null | undefined) => (iso ? formatDate(iso.slice(0, 10)) : '');
-  const banner = notice
+  // The Subscription page's own card says the same, and its Pay would point at itself.
+  const banner = notice && onBilling ? null
+    : notice
     ? <EndNoticeBanner words={bannerWords(notice, can('billing.manage') ? `${base}/billing` : null)} />
     : !canWrite
     ? <Notice tone="warn">Subscription ended. You can view and export, but changes are paused.{can('billing.manage') ? billingLink : ' Ask the gym owner to renew.'}</Notice>
@@ -173,12 +182,14 @@ export function Shell() {
         </button>
       </nav>
 
-      {!ai && has('xs_ai') && <FloatingXsAi gymId={gym.id} onOpen={openAi} />}
+      {/* Hidden on the Subscription page, where it would cover prices and dates. */}
+      {!ai && has('xs_ai') && !onBilling && <FloatingXsAi gymId={gym.id} onOpen={openAi} />}
       {ai && <Suspense fallback={null}><XsAiPanel onClose={() => setAi(false)} /></Suspense>}
 
       {notice && (
         <EndNoticePopup show={notice.stage === 'pay_by' || notice.stage === 'last_day'} seenKey={`xs-end-notice:${gym.id}`} day={ent?.today_ist}
-          words={popupWords(notice, can('billing.manage'))} onPrimary={() => navigate(`${base}/billing`)} />
+          words={popupWords(notice, can('billing.manage'), noticePrice(ent, pricing.data))} lang={lang} onLang={setLang}
+          onPrimary={() => navigate(`${base}/billing`)} />
       )}
 
       {more && (

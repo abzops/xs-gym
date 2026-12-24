@@ -25,8 +25,8 @@ const cases = [
   }],
   ['billing-trial', `${g}/billing`, 'trial', null, async (p) => {
     await p.getByText('Choose a plan').waitFor();
-    await p.getByRole('button', { name: 'Choose Growth' }).click();
-    await p.getByRole('button', { name: /Pay ₹999 with Razorpay/ }).waitFor();
+    await p.getByRole('button', { name: /^Choose Growth · ₹999$/ }).click();
+    await p.getByRole('button', { name: /^Pay ₹999$/ }).waitFor();
     const ok = (await p.getByTestId('paid-period').count()) === 1 && (await p.getByText(/Provisional price/).count()) === 0;
     await p.screenshot({ path: `${outDir}/${p.vp}-billing-checkout.png` });
     return ok;
@@ -90,6 +90,8 @@ for (const [vp, w, h] of [['phone', 390, 844], ['laptop', 1366, 768]]) {
     state.entitlements = ENTITLEMENTS[entKey];
     state.admin = admin;
     const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+    // These checks read the English words (the plan-end screens start in Malayalam when nothing is saved).
+    await ctx.addInitScript(() => { try { localStorage.setItem('xs-lang', 'en'); } catch { /* ignore */ } });
     await mockApi(ctx);
     const page = await ctx.newPage();
     page.vp = vp;

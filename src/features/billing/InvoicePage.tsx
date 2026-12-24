@@ -6,6 +6,7 @@ import { useGym } from '../../app/gym';
 import { BackLink, Empty, Loading, Notice } from '../../components/ui';
 import { loadInvoice } from '../../lib/billingApi';
 import { formatDate } from '../../lib/dates';
+import { periodEnd, periodStart } from './periodDates';
 import { errorMessage } from '../../lib/errors';
 import { formatINR } from '../../lib/money';
 import './billing.css';
@@ -60,7 +61,7 @@ export function InvoicePage() {
           <thead><tr><th>Description</th><th>Period</th><th className="n">Amount</th></tr></thead>
           <tbody>
             {i.lines.map((l, n) => (
-              <tr key={n}><td>{l.description}{tax && i.supplier.sac ? ` (SAC ${i.supplier.sac})` : ''}</td><td>{day(i.period_start)} – {day(i.period_end)}</td><td className="n">{formatINR(l.amount_paise, { showZeroPaise: true })}</td></tr>
+              <tr key={n}><td>{l.description}{tax && i.supplier.sac ? ` (SAC ${i.supplier.sac})` : ''}</td><td>{i.period_start ? periodStart(i.period_start) : ''} – {i.period_end ? periodEnd(i.period_end, i.period_start) : ''}</td><td className="n">{formatINR(l.amount_paise, { showZeroPaise: true })}</td></tr>
             ))}
             {i.credit_paise > 0 && <tr><td colSpan={2}>Credit for unused days of the previous plan</td><td className="n">−{formatINR(i.credit_paise, { showZeroPaise: true })}</td></tr>}
             {tax && <tr><td colSpan={2}>Taxable value</td><td className="n">{formatINR(i.taxable_paise, { showZeroPaise: true })}</td></tr>}
