@@ -7,6 +7,8 @@ import { isComplimentary, STATE_LABEL, STATE_TONE } from '../../lib/billingApi';
 import { statusLine } from '../billing/status';
 import { useGym } from '../../app/gym';
 import { AppearanceControl } from '../../components/Appearance';
+import { LangSwitch } from '../../components/end-notice/LangSwitch';
+import { useLang } from '../../lib/lang';
 import { ProfileButton } from './Profile';
 import { waLink } from '../../components/WhatsApp';
 import { Field, Loading, Notice, Segmented, Sheet, useToast } from '../../components/ui';
@@ -19,6 +21,7 @@ import { ROLE_LABEL, type Role, type StaffRow } from '../../lib/types';
 export function SettingsPage() {
   const { can, gym } = useGym();
   const [params] = useSearchParams();
+  const [lang, setLang] = useLang();
   // Payment links made before the Subscription page existed return here.
   if (params.get('billing')) return <Navigate to={`/g/${gym.slug}/billing?${params.toString()}`} replace />;
   return (
@@ -28,6 +31,10 @@ export function SettingsPage() {
       <section className="card appearance-row">
         <h2>Appearance</h2>
         <AppearanceControl />
+      </section>
+      <section className="card appearance-row" data-testid="settings-lang">
+        <h2>Language / ഭാഷ</h2>
+        <LangSwitch lang={lang} onChange={setLang} />
       </section>
       {can('gym.settings') && <GymSettings />}
       <StaffSection />

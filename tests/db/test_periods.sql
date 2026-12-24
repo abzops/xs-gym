@@ -216,6 +216,27 @@ select t.eq(private.saas_value(t.per('q6', 'a')) + private.saas_value(t.per('q6'
             (t.pp('q6', 'a')).amount_paise + (t.pp('q6', 'b')).amount_paise + (t.per('q6', 'a')).credit_in_paise, 'QA 6: two payments = two values');
 select t.check_gym(t.id('g_q6'), 'QA 6');
 
+-- ================================================================ late payment: only the extra days really had
+-- Trial ended 10 days ago, before the 2-day rule: the old daily job made it view-only at once.
+select t.gym('old'); select t.trial_end('old', now() - interval '10 days');
+update public.gym_subscriptions set state = 'EXPIRED' where gym_id = t.id('g_old');
+insert into public.saas_subscription_events (gym_id, event, from_state, to_state, source, created_at)
+values (t.id('g_old'), 'trial.expired', 'TRIALING', 'EXPIRED', 'tick', now() - interval '10 days' + interval '20 minutes');
+select t.plink('old', 'a', 'starter', 'monthly'); select t.ppay('old', 'a');
+select t.eq(abs(extract(epoch from (t.per('old', 'a')).starts_at - now())) < 60, true, 'late: trial ended before the rule (no extra days) starts at payment');
+-- Ended under the rule, view-only after its 2 days: 2 days taken off.
+select t.gym('new'); select t.trial_end('new', now() - interval '10 days');
+select t.plink('new', 'a', 'starter', 'monthly'); select t.ppay('new', 'a');
+select t.eq(abs(extract(epoch from (t.per('new', 'a')).starts_at - (now() - interval '2 days'))) < 60, true, 'late: ended under the rule, 2 used days taken off');
+-- Plan closed by us one day after its end: only that one day is taken off.
+select t.gym('cl'); select t.paid_period('cl', 'growth', 'monthly', now() - interval '40 days', now() - interval '10 days');
+insert into public.saas_subscription_events (gym_id, event, from_state, to_state, source, created_at)
+values (t.id('g_cl'), 'admin.set_state', 'PAST_DUE', 'EXPIRED', 'admin', now() - interval '9 days');
+update public.gym_subscriptions set state = 'EXPIRED' where gym_id = t.id('g_cl');
+select t.plink('cl', 'a', 'growth', 'monthly'); select t.ppay('cl', 'a');
+select t.eq(abs(extract(epoch from (t.per('cl', 'a')).starts_at - (now() - interval '1 day'))) < 60, true, 'late: closed by us after 1 extra day, 1 day taken off');
+select t.check_gym(t.id('g_old'), 'old'); select t.check_gym(t.id('g_cl'), 'closed');
+
 -- ================================================================ month anchor: 31 Jan → 28 Feb → 31 Mar
 select t.gym('ma');
 select t.paid_period('ma', 'starter', 'monthly', '2026-12-31 23:59:59+05:30'::timestamptz - interval '1 month', '2026-12-31 23:59:59+05:30');

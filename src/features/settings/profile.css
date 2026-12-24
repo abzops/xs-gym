@@ -43,3 +43,5 @@
 @media(max-width:1099px) {
   .profile-side .profile-label, .profile-side > svg { display: none; }
 }
+.profile-lang { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.profile-lang > span { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-sm); font-weight: 600; }

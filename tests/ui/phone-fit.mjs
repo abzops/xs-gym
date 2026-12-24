@@ -1,0 +1,64 @@
+// Phone fit: the screens QA and the live app showed as too wide or cut (24 Dec), at 360×740 and
+// 820×1180, normal and large (130%) text, English and Malayalam, with long names and amounts.
+// Fails when the page is wider than the screen, or text is cut (a text box narrower than its text).
+//   node tests/ui/phone-fit.mjs <playwright-module-path> <base-url> <out-dir>
+import { createRequire } from 'node:module';
+import { gym, members, mockApi, state } from './mock.mjs';
+
+const [pwPath, baseUrl, outDir] = process.argv.slice(2);
+const { chromium } = createRequire(import.meta.url)(pwPath);
+
+// Long made-up names, as a real gym has them.
+members[0].full_name = 'Muhammed Abdul Rahiman Kunhikannan Puthenveettil';
+members[1].full_name = 'Sreelakshmi Venugopalan Nair Thiruvananthapuram';
+
+const sizes = (process.env.SIZES ?? 'phone,tablet').split(',').map((n) => ({ phone: [360, 740], tablet: [820, 1180], laptop: [1366, 800] }[n] && [n, ...{ phone: [360, 740], tablet: [820, 1180], laptop: [1366, 800] }[n]]));
+const screens = [['member', `/members/${members[0].id}`], ['members', '/members'], ['payments', '/payments'], ['receipt', '/receipts/py1'],
+  ['expenses', '/expenses'], ['settings', '/settings'], ['billing', '/billing'], ['dashboard', '']];
+
+const browser = await chromium.launch();
+let fails = 0, checks = 0;
+for (const [size, w, h] of sizes) for (const big of [false, true]) for (const lang of ['en', 'ml']) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, bypassCSP: true });
+  await ctx.addInitScript((l) => localStorage.setItem('xs-lang', l), lang);
+  await mockApi(ctx);
+  for (const [name, path] of screens) {
+    const page = await ctx.newPage();
+    await page.goto(`${baseUrl}g/${gym.slug}${path}`, { waitUntil: 'networkidle' });
+    if (big) await page.addStyleTag({ content: 'html{font-size:130%!important}' });
+    await page.waitForTimeout(250);
+    const r = await page.evaluate(() => {
+      const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
+      const cut = [];
+      for (const el of document.querySelectorAll('main *')) {
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || !el.offsetParent && cs.position !== 'fixed') continue;
+        const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        if (!own) continue;
+        if (el.scrollWidth > el.clientWidth + 1 && (cs.overflow !== 'visible' || cs.textOverflow === 'ellipsis' || cs.overflowX !== 'visible')) cut.push(`${el.tagName.toLowerCase()}.${el.className}: "${el.textContent.trim().slice(0, 40)}"`);
+        const box = el.getBoundingClientRect();
+        if (box.right > document.documentElement.clientWidth + 1) cut.push(`past edge by ${Math.round(box.right - document.documentElement.clientWidth)}px: ${el.tagName.toLowerCase()}.${el.className} "${el.textContent.trim().slice(0, 40)}"`);
+      }
+      // Two boxes on one line that cover each other (title under the date box)
+      const heads = [...document.querySelectorAll('main .page-head')].map((hd) => {
+        const kids = [...hd.children].map((c) => c.getBoundingClientRect());
+        for (let i = 0; i < kids.length; i++) for (let j = i + 1; j < kids.length; j++) {
+          const a = kids[i], b = kids[j];
+          if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1) return 'title box covered';
+        }
+        return null;
+      }).filter(Boolean);
+      return { wide, cut: [...new Set(cut)].slice(0, 6), heads };
+    });
+    checks++;
+    const ok = r.wide <= 0 && !r.cut.length && !r.heads.length;
+    if (!ok) fails++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${size} ${big ? 'large' : 'normal'} ${lang} ${name}${r.wide > 0 ? ` page ${r.wide}px too wide` : ''}${r.heads.length ? ' ' + r.heads.join() : ''}${r.cut.length ? '\n       ' + r.cut.join('\n       ') : ''}`);
+    await page.screenshot({ path: `${outDir}/${size}-${big ? 'large' : 'normal'}-${lang}-${name}.png`, fullPage: true });
+    await page.close();
+  }
+  await ctx.close();
+}
+await browser.close();
+console.log(`${checks - fails}/${checks} phone-fit checks passed`);
+process.exit(fails ? 1 : 0);

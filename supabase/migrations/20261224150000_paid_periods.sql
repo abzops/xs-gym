@@ -2,7 +2,7 @@
 -- Abhinand's rules of 24 Dec). The plan in force, when paid time ends, what an upgrade is worth and
 -- what the pay page shows all come from this list, so they can never disagree.
 --
--- Always true (checked by tests/db/test_periods_random.sql after every step):
+-- Always true (checked by tests/db/test_periods.sql, QA's cases and a random test, after every step):
 --   * cash paid − refunds taken = value used + value still ahead (credit moved by an upgrade is
 --     written on both sides, so it is never counted twice and never lost);
 --   * periods in use never overlap; a period's length = its value ÷ the plan price × its months;
@@ -13,8 +13,9 @@
 --   * An upgrade (bigger plan, or yearly over monthly of the same plan) starts now, or when the
 --     running trial or free access ends; it closes every paid period still ahead and takes their
 --     exact remaining value as credit. Credit above the price becomes extra days.
---   * Paid after view-only began: the period starts at the payment time less the 2 days already
---     used (Abhinand: paid 5 Jan 10:00 for one month ends 3 Feb 10:00).
+--   * Paid after view-only began: the period starts at the payment time less the extra days the gym
+--     really had (Abhinand: paid 5 Jan 10:00 for one month ends 3 Feb 10:00). A gym that ended before
+--     this rule, or was closed by us, had fewer or none, and loses only those.
 --   * A month is a full calendar month from the start of an unbroken run: 31 Jan, 28 Feb, 31 Mar.
 --   * A cancelled plan gets the same 2 days to pay.
 --   * Money is applied only against the periods it was quoted for; if they changed (another link
@@ -223,7 +224,7 @@ declare
   v_credit int := 0; v_cash int; v_value int;
   v_start  timestamptz; v_end timestamptz; v_full timestamptz;
   v_anchor timestamptz; v_amonths int := 0;
-  v_e      timestamptz; v_kind text; v_atpay boolean; v_valid timestamptz;
+  v_e      timestamptz; v_kind text; v_atpay boolean; v_valid timestamptz; v_vo timestamptz; v_had interval;
   v_rank_new int; v_rank_old int; v_plan_new text; v_plan_old text;
 begin
   -- Free time running now (trial or free access with an end date): an upgrade waits for its end.
@@ -271,8 +272,13 @@ begin
     elsif p_at < private.saas_extra_until(v_e) then
       v_start := v_e; v_atpay := false; v_valid := private.saas_extra_until(v_e);
     else
-      -- View-only already: from the payment time, less the extra days already used.
-      v_start := p_at - make_interval(days => cfg.past_due_days); v_atpay := true;
+      -- View-only already: from the payment time, less the extra days the gym really had. A gym that
+      -- ended before this rule (view-only at once) or was closed by us had fewer, or none.
+      select min(e.created_at) into v_vo from public.saas_subscription_events e
+       where e.gym_id = s.gym_id and e.to_state = 'EXPIRED' and e.created_at >= v_e - interval '1 minute' and e.created_at <= p_at;
+      v_had := greatest(interval '0', least(make_interval(days => cfg.past_due_days),
+                 least(coalesce(v_vo, private.saas_extra_until(v_e)), private.saas_extra_until(v_e)) - v_e));
+      v_start := p_at - v_had; v_atpay := true;
     end if;
     -- Continue an unbroken run of full months (31 Jan → 28 Feb → 31 Mar).
     select * into v_last from public.saas_periods x where x.gym_id = s.gym_id and x.status = 'active' order by x.ends_at desc limit 1;
