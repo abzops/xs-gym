@@ -18,6 +18,8 @@ export type Entitlements = {
   complimentary_until: string | null; is_pilot: boolean; expired_access: 'read_only' | 'billing_only';
   /** Plan-end notice and server dates. Older servers leave these out. */
   extra_days?: number; end_notice?: EndNotice | null; server_now?: string; today_ist?: string;
+  /** A paid period with another plan that starts later (paid early). */
+  upcoming?: { plan_id: string; plan_name: string; cycle: 'monthly' | 'annual'; starts_at: string } | null;
 };
 /** What the plan-end banner and popup show (from the server, same rule for every gym). */
 export type EndNotice = {
@@ -89,7 +91,7 @@ export type CheckoutQuote = {
   /** The period starts when the money arrives (shown as 'starts when you pay'). */
   starts_at_payment?: boolean;
   /** Unused paid days worth more than the price: their value, and the extra days added to the new period. */
-  carry_paise?: number; bonus_days?: number; quote_valid_until?: string | null;
+  carry_paise?: number; bonus_days?: number; quote_valid_until?: string | null; credit_from?: string[];
 };
 export const quoteCheckout = (gymId: string, plan: string, cycle: Cycle) =>
   rpc<CheckoutQuote>('prepare_saas_checkout', { p_gym: gymId, p_plan: plan, p_cycle: cycle });

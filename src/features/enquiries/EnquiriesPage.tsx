@@ -38,7 +38,7 @@ export function EnquiriesPage() {
     <div className="stack lg">
       <div className="page-head">
         <h1>Enquiries</h1>
-        {allowed && can('members.write') && <button className="btn primary" onClick={() => setEditing('new')} aria-label="Add enquiry"><Plus size={18} /> <span className="btn-text">Add enquiry</span></button>}
+        {allowed && can('members.write') && <button data-write className="btn primary" onClick={() => setEditing('new')} aria-label="Add enquiry"><Plus size={18} /> <span className="btn-text">Add enquiry</span></button>}
       </div>
       {!allowed && (
         <UpgradePrompt feature="enquiries" title="Never lose a walk-in or Instagram lead">

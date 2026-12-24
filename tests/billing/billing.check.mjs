@@ -132,6 +132,11 @@ script['rpc/prepare_saas_checkout'] = () => reply(200, { ...prepared, provisiona
 calls = []; res = await post(start);
 check('link: an hour when the period starts at payment; extra days stored with the payment', res.status === 200
   && Math.abs(linkBody().expire_by - (nowS() + 3600)) <= 5 && recorded()?.bonus_seconds === 4924800);
+script['rpc/prepare_saas_checkout'] = () => reply(200, { ...prepared, provisional: false, quote_valid_until: null, kind: 'upgrade', starts_at_payment: true,
+  credit_from: ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222'] });
+calls = []; res = await post(start);
+check('upgrade: the paid periods it was quoted against are stored with the payment', res.status === 200
+  && JSON.stringify(recorded()?.credit_from) === JSON.stringify(['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222']));
 script['rpc/prepare_saas_checkout'] = () => reply(200, prepared);
 
 calls = []; res = await post({ ...start, return_url: 'https://evil.example/steal' });

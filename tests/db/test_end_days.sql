@@ -42,13 +42,19 @@ create function t.trial_end(p_k text, p_end timestamptz) returns void language s
 create function t.plan_end(p_k text, p_end timestamptz) returns void language plpgsql security definer as $$
 declare v uuid := (select id from public.saas_plan_versions where plan_id = 'starter' and status = 'active');
 begin
+  perform set_config('xs.period_sync', 'on', true);
   update public.gym_subscriptions set state = 'ACTIVE', plan_version_id = v, billing_cycle = 'monthly', trial_eligible = false,
+    trial_ends_at = least(trial_ends_at, p_end - interval '1 month'),
     current_period_start = p_end - interval '1 month', current_period_end = p_end where gym_id = t.id('g_' || p_k);
+  perform set_config('xs.period_sync', 'off', true);
+  delete from public.saas_periods where payment_id in (select id from public.saas_payments where link_id = 'plink_old_' || p_k);
   delete from public.saas_payments where link_id = 'plink_old_' || p_k;
   insert into public.saas_payments (gym_id, price_code, months, amount_paise, created_by, link_id, mode, plan_version_id, billing_cycle, kind,
     list_price_paise, credit_paise, status, paid_at, period_start, period_end, grants_access)
   values (t.id('g_' || p_k), 'monthly', 1, 49900, t.id('u_' || p_k), 'plink_old_' || p_k, 'test', v, 'monthly', 'new', 49900, 0, 'paid',
     p_end - interval '1 month', p_end - interval '1 month', p_end, true);
+  insert into public.saas_periods (gym_id, payment_id, plan_version_id, billing_cycle, months, starts_at, ends_at, list_paise, cash_paise, anchor_at)
+  select gym_id, id, v, 'monthly', 1, period_start, period_end, 49900, 49900, period_start from public.saas_payments where link_id = 'plink_old_' || p_k;
 end $$;
 -- Reads entitlements as a Xelorsoft viewer, then gives the caller back their own login.
 create function t.ent(p_gym uuid) returns jsonb language plpgsql as $$
@@ -154,11 +160,11 @@ select public.apply_saas_payment('plink_end_p3', 'pay_end_p3', (t.paid('p3')).am
 select t.eq((t.paid('p3')).period_start, :'e10'::timestamptz, 'trial, paid 23:58 on the last day: starts when the trial ended');
 select t.row(3, 'Trial, paid 23:58 last day', 'p3', :'e10');
 
--- 4. After view-only began → starts at the payment time.
+-- 4. After view-only began → starts at the payment time less the 2 extra days already used (Abhinand, 24 Dec).
 select t.gym('p4'); select t.trial_end('p4', :'e10');
 select t.link('p4', 'starter', 'monthly', :'e10'::timestamptz + interval '5 days');
 select public.apply_saas_payment('plink_end_p4', 'pay_end_p4', (t.paid('p4')).amount_paise, :'e10'::timestamptz + interval '5 days 10 hours');
-select t.eq((t.paid('p4')).period_start, :'e10'::timestamptz + interval '5 days 10 hours', 'trial, paid after view-only: starts at payment');
+select t.eq((t.paid('p4')).period_start, :'e10'::timestamptz + interval '3 days 10 hours', 'trial, paid after view-only: starts at payment less 2 used days');
 select t.row(4, 'Trial, paid after view-only', 'p4', :'e10');
 
 -- 5. Paid 23:58 on the last day, confirmed days later, after the tick had ended the trial.
@@ -251,12 +257,12 @@ select t.eq((t.paid('p11')).period_start, ((:'q11'::jsonb)->>'period_start')::ti
 select t.eq(private.entitled(t.id('g_p11'), 'analytics'), true, 'upgrade within: Growth features now');
 select t.row(11, 'Upgrade Starter→Growth within the 2 days', 'p11', :'e1');
 
--- 12. After view-only (ended 10 days ago): new period from the payment time.
+-- 12. After view-only (ended 10 days ago): new period from the payment time less the 2 used days.
 select t.gym('p12'); select t.plan_end('p12', :'e10');
 select t.link('p12', 'starter', 'monthly') as q12j \gset
 select t.eq(((:'q12j'::jsonb)->>'starts_at_payment')::boolean, true, 'quote: view-only gym starts when it pays');
 select public.apply_saas_payment('plink_end_p12', 'pay_end_p12', (t.paid('p12')).amount_paise, null);
-select t.eq(abs(extract(epoch from (t.paid('p12')).period_start - now())) < 60, true, 'paid plan, after view-only: starts at payment');
+select t.eq(abs(extract(epoch from (t.paid('p12')).period_start - (now() - interval '2 days'))) < 60, true, 'paid plan, after view-only: starts at payment less 2 used days');
 select t.row(12, 'Paid plan, renewed after view-only', 'p12', :'e10');
 
 -- 13. Upgrade while the plan still runs: starts now with credit for the unused part (as before).

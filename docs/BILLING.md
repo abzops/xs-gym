@@ -243,3 +243,24 @@ Frontend: redeploy the previous `main` build.
 10. **Expired gyms** — read-only (default) or billing-only.
 11. **Reminder delivery** — reminders are queued (`saas_notifications`) and shown in-app; email (Resend) / WhatsApp sending is not built.
 12. **Now, independent of this branch** — CHAOS COMBAT and Super Gym lock on 9 Dec under the live rule; extend them or deploy this first.
+
+## Paid periods (24 Dec 2026, migration 20261224150000_paid_periods)
+
+One list per gym, `saas_periods`: plan, start, end, cash paid, credit brought in, refunds, and whether it
+was closed by an upgrade (`closed_by_payment`, `credit_out_paise`). The plan in force, the paid end, an
+upgrade's credit and the pay page's dates all come from `private.saas_plan_payment`, the same function at
+quote time and when the money arrives.
+
+- A normal payment, a renewal or a smaller plan is added after the end of what the gym has (paid time,
+  running trial, or free access with an end date). Nothing already paid is cut.
+- An upgrade starts now (or when the running trial or free access ends), closes every paid period ahead
+  and moves their exact unused value into the new period. A link quoted against periods that were used up
+  by another payment in the meantime is added after the end for its cash alone.
+- Paid after view-only began: the period starts at the payment time less the extra days the gym really
+  had (2 under this rule; fewer or none if it ended before this rule or was closed by us).
+- Months run from the start of an unbroken run: 31 Jan, 28 Feb, 31 Mar.
+- A refund takes value and days from the period that holds that money (following it into an upgrade);
+  later periods move earlier. More than was left is recorded as `refund_excess_paise`.
+- A cancelled plan gets the same 2 days to pay.
+- Tests: `tests/db/test_periods.sql` (QA's cases and a random test over 50 gyms and 1,000 steps that
+  checks the money rules after every step). Undo: `supabase/rollback/20261224150000_paid_periods.down.sql`.

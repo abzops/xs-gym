@@ -26,10 +26,11 @@ grant execute on function t.sub(uuid) to authenticated, service_role;
 -- What xs-billing does after prepare_saas_checkout: record the payment link (service role).
 create function t.record_link(p_prep jsonb, p_link text, p_mode text) returns uuid language sql security definer as $$
   insert into public.saas_payments (gym_id, price_code, months, amount_paise, created_by, link_id, mode,
-    plan_version_id, billing_cycle, kind, list_price_paise, credit_paise, bonus_seconds)
+    plan_version_id, billing_cycle, kind, list_price_paise, credit_paise, bonus_seconds, credit_from)
   values ((p_prep->>'gym_id')::uuid, p_prep->>'price_code', (p_prep->>'months')::int, (p_prep->>'amount_paise')::int,
     (p_prep->>'user_id')::uuid, p_link, p_mode, (p_prep->>'plan_version_id')::uuid, p_prep->>'cycle', p_prep->>'kind',
-    (p_prep->>'list_price_paise')::int, (p_prep->>'credit_paise')::int, greatest(coalesce((p_prep->>'bonus_seconds')::int, 0), 0))
+    (p_prep->>'list_price_paise')::int, (p_prep->>'credit_paise')::int, greatest(coalesce((p_prep->>'bonus_seconds')::int, 0), 0),
+    (select array_agg(x::uuid) from jsonb_array_elements_text(coalesce(p_prep->'credit_from', '[]')) x))
   returning id $$;
 create function t.paid_event(p_link text, p_pay text, p_amount int) returns jsonb language sql as $$
   select jsonb_build_object('payment_link', jsonb_build_object('entity', jsonb_build_object('id', p_link, 'amount_paid', p_amount,
@@ -214,6 +215,10 @@ select t.eq((select count(*) from public.saas_gateway_events where status = 'fai
 update public.gym_subscriptions set current_period_start = now() - interval '10 days', current_period_end = now() + interval '20 days',
   trial_ends_at = now() - interval '10 days' where gym_id = t.id('gymE');
 update public.saas_payments set period_start = now() - interval '10 days', period_end = now() + interval '20 days' where link_id = 'plink_E1';
+update public.saas_payments p set period_start = g.current_period_start, period_end = g.current_period_end
+  from public.gym_subscriptions g where g.gym_id = p.gym_id and p.link_id = 'plink_E1';
+update public.saas_periods x set starts_at = p.period_start, ends_at = p.period_end, anchor_at = p.period_start
+  from public.saas_payments p where p.id = x.payment_id and p.link_id = 'plink_E1';
 set role authenticated;
 select t.as_user('00000000-0000-0000-0000-0000000000e1');
 select t.eq(public.prepare_saas_checkout(t.id('gymE'), 'growth', 'monthly')->>'kind', 'renewal', 'same plan: renewal');
@@ -223,10 +228,12 @@ select t.eq((public.prepare_saas_checkout(t.id('gymE'), 'pro', 'monthly')->>'cre
 select t.eq((public.prepare_saas_checkout(t.id('gymE'), 'pro', 'monthly')->>'amount_paise')::int
   = 199900 - (public.prepare_saas_checkout(t.id('gymE'), 'pro', 'monthly')->>'credit_paise')::int, true, 'upgrade amount = price − credit');
 select t.eq(public.prepare_saas_checkout(t.id('gymE'), 'growth', 'annual')->>'kind', 'upgrade', 'monthly → annual: upgrade');
-select t.fails($$select public.prepare_saas_checkout(t.id('gymE'), 'starter', 'monthly')$$, 'XS409', 'downgrade cannot be bought now');
+-- 24 Dec: a smaller plan is paid ahead and starts when the paid time ends (no "switch at period end").
+select t.eq(public.prepare_saas_checkout(t.id('gymE'), 'starter', 'monthly')->>'kind', 'new', 'smaller plan: paid ahead');
+select t.eq((public.prepare_saas_checkout(t.id('gymE'), 'starter', 'monthly')->>'period_start')::timestamptz = (t.sub(t.id('gymE'))).current_period_end, true, 'smaller plan starts at period end');
 select t.eq((public.schedule_plan_change(t.id('gymE'), 'starter', 'monthly')->>'scheduled')::boolean, true, 'downgrade scheduled');
 select t.eq(public.gym_entitlements(t.id('gymE'))->>'plan_id', 'growth', 'downgrade waits for period end');
-select t.eq(public.prepare_saas_checkout(t.id('gymE'), 'starter', 'monthly')->>'kind', 'renewal', 'scheduled plan can be paid ahead');
+select t.eq(public.prepare_saas_checkout(t.id('gymE'), 'starter', 'monthly')->>'kind', 'new', 'scheduled plan can be paid ahead');
 select public.cancel_plan_change(t.id('gymE'));
 select t.eq(public.gym_entitlements(t.id('gymE'))->>'pending_plan_id', null, 'scheduled change cancelled');
 insert into t.ids select 'payE2', t.record_link(public.prepare_saas_checkout(t.id('gymE'), 'pro', 'monthly'), 'plink_E2', 'test');
@@ -355,7 +362,12 @@ select t.eq(public.resume_subscription(t.id('gymE'))->>'state', 'ACTIVE', 'owner
 select public.cancel_subscription(t.id('gymE'), null);
 reset role;
 update public.gym_subscriptions set current_period_end = now() - interval '1 minute', cancel_effective_at = now() - interval '1 minute' where gym_id = t.id('gymE');
-select t.eq(private.saas_effective_state(t.sub(t.id('gymE'))), 'EXPIRED', 'cancelled + period over: expired');
+-- Abhinand, 24 Dec: a cancelled plan gets the same 2 days to pay
+select t.eq(private.saas_effective_state(t.sub(t.id('gymE'))), 'PAST_DUE', 'cancelled + period over: 2 days to pay');
+select t.eq(public.gym_entitlements(t.id('gymE'))->'end_notice'->>'stage', 'pay_by', 'cancelled + period over: pay-by notice');
+select t.eq(private.can_write(t.id('gymE')), true, 'cancelled + period over: still writes in the 2 days');
+update public.gym_subscriptions set current_period_end = now() - interval '3 days', cancel_effective_at = now() - interval '3 days' where gym_id = t.id('gymE');
+select t.eq(private.saas_effective_state(t.sub(t.id('gymE'))), 'EXPIRED', 'cancelled + 2 days over: expired');
 set role authenticated;
 select t.as_user('00000000-0000-0000-0000-0000000000e1');
 select t.fails($$select public.resume_subscription(t.id('gymE'))$$, 'XS409', 'cannot resume after it ended');

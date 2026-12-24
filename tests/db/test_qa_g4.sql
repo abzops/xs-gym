@@ -22,10 +22,15 @@ begin
     list_price_paise, credit_paise, status, paid_at, period_start, period_end, grants_access)
   values (t.id('g_' || p_k), case p_cycle when 'annual' then 'yearly' else 'monthly' end, case p_cycle when 'annual' then 12 else 1 end, amt, t.id('u_' || p_k), 'plink_qa_' || p_k || '_' || p_tag, 'test', v, p_cycle, 'new',
     amt, 0, 'paid', p_start, p_start, p_end, true);
+  insert into public.saas_periods (gym_id, payment_id, plan_version_id, billing_cycle, months, starts_at, ends_at, list_paise, cash_paise, anchor_at)
+  select gym_id, id, v, p_cycle, months, p_start, p_end, amt, amt, p_start from public.saas_payments where link_id = 'plink_qa_' || p_k || '_' || p_tag;
+  perform set_config('xs.period_sync', 'on', true);
   update public.gym_subscriptions set state = 'ACTIVE', plan_version_id = v, billing_cycle = p_cycle, trial_eligible = false,
+    trial_ends_at = least(trial_ends_at, p_start),
     current_period_start = coalesce(least(current_period_start, p_start), p_start), current_period_end = greatest(coalesce(current_period_end, p_end), p_end),
     complimentary_until = null, prior_plan_version_id = null, prior_until = null
    where gym_id = t.id('g_' || p_k);
+  perform set_config('xs.period_sync', 'off', true);
 end $$;
 create function t.plan_now(p_gym uuid) returns text language sql security definer as $$ select (private.saas_version(p_gym)).plan_id $$;
 create function t.quote(p_k text, p_plan text, p_cycle text) returns jsonb language plpgsql security definer as $$
@@ -99,7 +104,14 @@ select t.eq(to_char(private.saas_add_months('2027-07-01 05:00+05:30', 1) at time
 select t.gym('f3'); select t.trial_end('f3', '2026-02-01 23:59:59+05:30');
 select t.link('f3', 'starter', 'monthly', '2026-03-01 00:25+05:30');
 select public.apply_saas_payment('plink_end_f3', 'pay_f3', (t.paid('f3')).amount_paise, '2026-03-01 00:30+05:30');
-select t.eq(to_char((t.paid('f3')).period_end at time zone 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI'), '2026-04-01 00:30', 'fault 3: paid 1 March 00:30 runs to 1 April 00:30');
+-- (Abhinand, 24 Dec: after view-only began, the period starts at payment less the 2 used days: 27 Feb 00:30 → 27 Mar 00:30.)
+select t.eq(to_char((t.paid('f3')).period_end at time zone 'Asia/Kolkata', 'YYYY-MM-DD HH24:MI'), '2026-03-27 00:30', 'fault 3: paid 1 March 00:30 (view-only) runs to 27 March 00:30');
+-- Abhinand's example (5 Jan 10:00 → 3 Feb 10:00), replayed a month earlier so the times are in the past:
+-- trial ended 30 Nov, view-only, paid 5 Dec 10:00 for one month → ends 3 Jan 10:00.
+select t.gym('r1'); select t.trial_end('r1', '2026-11-30 23:59:59+05:30');
+select t.link('r1', 'starter', 'monthly', '2026-12-05 09:55+05:30');
+select public.apply_saas_payment('plink_end_r1', 'pay_r1', (t.paid('r1')).amount_paise, '2026-12-05 10:00+05:30');
+select t.eq(to_char((t.paid('r1')).period_end at time zone 'Asia/Kolkata', 'DD Mon HH24:MI'), '03 Jan 10:00', 'rule 1: paid 5 Dec 10:00 after view-only ends 3 Jan 10:00');
 select t.eq(to_char((t.quote('f2b', 'pro', 'annual')->>'period_end')::timestamptz at time zone 'Asia/Kolkata', 'HH24:MI'),
             to_char((t.quote('f2b', 'pro', 'annual')->>'period_start')::timestamptz at time zone 'Asia/Kolkata', 'HH24:MI'), 'fault 3: the pay page counts months the same way');
 

@@ -132,7 +132,8 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
 .brand-mark { width: 26px; height: 26px; flex: none; }
 .main { padding: 8px 16px calc(62px + 44px + env(safe-area-inset-bottom)); max-width: 1180px; width: 100%; margin: 0 auto; view-transition-name: page; }
 .page-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.page-head h1 { flex: 1; min-width: 0; }
+/* The title never shrinks under a box beside it (Payments "Day", Subscription language switch): the box wraps below. */
+.page-head h1 { flex: 1 1 auto; min-width: min(100%, max-content); overflow-wrap: anywhere; }
 @media (max-width: 719px) {
   .page-head h1 { font-size: var(--t-2xl); letter-spacing: -0.03em; }
   /* iOS pattern: page actions become round icon buttons beside the large title */
@@ -270,9 +271,12 @@ html[data-vt="tab"]::view-transition-new(page) { animation: vt-settle 110ms ease
   min-height: var(--tap); padding: 0 20px; border-radius: 999px;
   border: 0; background: var(--paper-2); color: var(--ink);
   font-weight: 600; font-size: var(--t-base); cursor: pointer; text-decoration: none; white-space: nowrap;
+  max-width: 100%;
   transition: transform 120ms var(--ease-out), background-color 100ms ease;
 }
 .btn:active:not(:disabled) { transform: scale(0.97); }
+/* A long label never pushes past the screen: it wraps inside its button (large text, Malayalam). */
+@media (max-width: 640px) { .btn { white-space: normal; text-align: center; line-height: 1.2; padding-block: 6px; } }
 .btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .btn.primary:disabled { opacity: 1; background: color-mix(in srgb, var(--ink) 12%, var(--paper)); color: color-mix(in srgb, var(--ink) 40%, var(--paper)); box-shadow: none; }
 .btn.primary { background: var(--primary); color: var(--on-primary); }
@@ -377,10 +381,14 @@ select.input {
 button.item:disabled { cursor: default; }
 .item { transition: background-color 80ms ease; }
 .item:active { background: var(--paper-2); }
-.item .main-col { flex: 1; min-width: 0; display: grid; gap: 1px; }
-.item .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.item .main-col { flex: 1 1 7rem; min-width: 0; display: grid; gap: 1px; }
+/* With large text or long names the right column (amount, Edit, Delete) moves under the text instead of squeezing it. */
+.item { flex-wrap: wrap; }
+.item .end-col { margin-left: auto; }
+/* Long names, amounts and dates wrap instead of being cut (QA, 24 Dec: names, "₹750 by Cash", times). */
+.item .title { font-weight: 600; overflow-wrap: break-word; }
 .item .meta { display: flex; flex-wrap: wrap; column-gap: 12px; font-size: var(--t-sm); color: var(--graphite); min-width: 0; }
-.item .meta > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.item .meta > * { overflow-wrap: break-word; }
 .item .end-col { text-align: right; display: grid; gap: 4px; justify-items: end; flex: none; }
 .avatar {
   width: 40px; height: 40px; border-radius: 50%; flex: none;

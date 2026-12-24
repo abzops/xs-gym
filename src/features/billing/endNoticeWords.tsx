@@ -9,8 +9,14 @@ export type NoticePrice = { amount: string; yearly: boolean; plan?: string } | n
 
 const trial = (n: EndNotice) => n.kind === 'trial';
 
-/** Banner: English line, then Malayalam line. `payHref` = the owner's Subscription page; null for staff. */
-export function bannerWords(n: EndNotice, payHref: string | null): BannerWords {
+/** Banner, in the app's one language. `payHref` = the owner's Subscription page; null for staff. */
+export function bannerWords(n: EndNotice, payHref: string | null, lang: 'en' | 'ml' = 'en'): BannerWords {
+  const w = bannerBoth(n, payHref);
+  return { ...w, lines: w.lines.filter((l) => l.lang === lang),
+    action: w.action && { ...w.action, label: lang === 'ml' ? 'അടയ്ക്കൂ' : w.action.label } };
+}
+
+function bannerBoth(n: EndNotice, payHref: string | null): BannerWords {
   const staff = !payHref;
   const action = payHref ? { label: 'Pay', href: payHref } : undefined;
   const en = (t: string) => ({ lang: 'en', text: t }), ml = (t: string) => ({ lang: 'ml', text: t });
@@ -43,7 +49,7 @@ export function popupWords(n: EndNotice, isOwner: boolean, price: NoticePrice): 
     ? <> Your {price.plan} plan is <b>{price.amount}</b> {price.yearly ? 'a year' : 'a month'}.</>
     : <> From <b>{price.amount}</b> {price.yearly ? 'a year' : 'a month'}.</>;
   const priceMl = !price ? '' : price.plan
-    ? <> നിങ്ങളുടെ {price.plan} പ്ലാൻ: {price.yearly ? 'വർഷം' : 'മാസം'} <b>{price.amount}</b>.</>
+    ? <> {price.plan} പ്ലാൻ: {price.yearly ? 'വർഷം' : 'മാസം'} <b>{price.amount}</b>.</>
     : <> {price.yearly ? 'വർഷം' : 'മാസം'} <b>{price.amount}</b> മുതൽ.</>;
   return {
     en: {
@@ -59,7 +65,7 @@ export function popupWords(n: EndNotice, isOwner: boolean, price: NoticePrice): 
       secondary: isOwner ? 'Later' : undefined,
     },
     ml: {
-      title: trial(n) ? 'ഫ്രീ ട്രയൽ കഴിഞ്ഞു' : 'നിങ്ങളുടെ പ്ലാൻ കഴിഞ്ഞു',
+      title: trial(n) ? 'ഫ്രീ ട്രയൽ കഴിഞ്ഞു' : 'പ്ലാൻ കഴിഞ്ഞു',
       lines: [
         last ? <><b>പണം അടയ്ക്കാൻ ഇന്നാണ് അവസാന ദിവസം.</b> ഇന്ന് {timeMl(n.pay_by)} വരെ ആപ്പ് ഉപയോഗിക്കാം.</>
           : <><b>{dateTimeMl(n.pay_by)}</b> വരെ ആപ്പ് പഴയതുപോലെ ഉപയോഗിക്കാം.</>,

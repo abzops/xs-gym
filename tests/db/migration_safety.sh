@@ -158,9 +158,21 @@ for (( i=${#LATER[@]}-1; i>=0; i-- )); do
   "${PSQL[@]}" -1 -f "$ROOT/supabase/rollback/${L%.sql}.down.sql"
   [ "$(q "$SNAP")" = "$before_snap" ] && ok "$L undo: rows unchanged" || fail "$L undo changed rows"
   [ "$(q "$ACCESS")" = "$before_l" ] && ok "$L undo: every gym keeps its access" || fail "$L undo access"
+  if [[ "$L" == *paid_periods* ]]; then
+    [ "$(q "select to_regclass('public.saas_periods') is null and not exists (select 1 from information_schema.columns where table_name = 'saas_payments' and column_name = 'credit_from')")" = "t" ] \
+      && ok "paid_periods undo: list and its columns removed" || fail "paid_periods undo left objects"
+    [ "$(q "select count(*) from pg_proc where proname in ('saas_plan_payment','saas_sync','saas_period_refund','saas_trial_end')")" = "0" ] \
+      && ok "paid_periods undo: its functions removed" || fail "paid_periods undo left functions"
+  fi
   "${PSQL[@]}" -1 -f "$ROOT/supabase/migrations/$L"
   [ "$(q "$SNAP")" = "$before_snap" ] && ok "$L re-applied: rows unchanged" || fail "$L re-apply changed rows"
   [ "$(q "$ACCESS")" = "$before_l" ] && ok "$L re-applied: same access" || fail "$L re-apply access"
+  if [[ "$L" == *paid_periods* ]]; then
+    [ "$(q "select (select count(*) from public.saas_periods) = (select count(*) from public.saas_payments where status = 'paid' and coalesce(grants_access, true) and period_start is not null)")" = "t" ] \
+      && ok "paid_periods: one period for every paid payment" || fail "paid_periods backfill count"
+    [ "$(q "select count(*) from public.gym_subscriptions s where exists (select 1 from public.saas_periods x where x.gym_id = s.gym_id and x.status = 'active') and s.current_period_end is distinct from (select max(ends_at) from public.saas_periods x where x.gym_id = s.gym_id and x.status = 'active')")" = "0" ] \
+      && ok "paid_periods: paid end agrees with the list" || fail "paid_periods summary"
+  fi
 done
 if printf '%s\n' "${LATER[@]}" | grep -q end_days; then
   [ "$(q "select private.can_write((select v from public.zz_ids where k = 'gym104'))")" = "f" ] \

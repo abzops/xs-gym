@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Camera, ChevronRight, CircleUserRound, CreditCard, Trash2 } from 'lucide-react';
+import { Camera, ChevronRight, CircleUserRound, CreditCard, Trash2, Languages } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { useAuth } from '../../app/auth';
@@ -10,6 +10,8 @@ import { errorMessage } from '../../lib/errors';
 import { rpc } from '../../lib/supabase';
 import { ROLE_LABEL } from '../../lib/types';
 import './profile.css';
+import { LangSwitch } from '../../components/end-notice/LangSwitch';
+import { useLang } from '../../lib/lang';
 
 type Profile = { name: string | null; login: string | null; photo: string | null; months: number | null };
 
@@ -69,6 +71,7 @@ export function ProfileButton({ placement }: { placement: 'side' | 'phone' | 'se
 
 function ProfileEditor({ profile, cacheKey, close }: { profile: Profile; cacheKey: readonly unknown[]; close: () => void }) {
   const { gym, role, subscription: sub, entitlements: ent, canWrite, can } = useGym();
+  const [lang, setLang] = useLang();
   const [name, setName] = useState(profile.name ?? '');
   const [photo, setPhoto] = useState(profile.photo);
   const [reading, setReading] = useState(false);
@@ -122,6 +125,11 @@ function ProfileEditor({ profile, cacheKey, close }: { profile: Profile; cacheKe
     {problem && <Notice tone="bad">{problem}</Notice>}
     <Field label="Display name"><input className="input" autoComplete="name" required minLength={2} maxLength={80}
       disabled={!canWrite || busy} value={name} onChange={e => setName(e.target.value)} /></Field>
+    {/* The app's one language setting, for every user (owner and staff). */}
+    <div className="profile-lang" data-testid="lang-setting">
+      <span><Languages size={17} /> Language / ഭാഷ</span>
+      <LangSwitch lang={lang} onChange={setLang} />
+    </div>
     <section className="profile-plan">
       <div><span><CreditCard size={17} /> Current plan</span><span className={'tag ' + (canWrite ? 'ok' : 'warn')}>{state}</span></div>
       <strong>XS Gym{plan && ' · ' + plan}</strong>

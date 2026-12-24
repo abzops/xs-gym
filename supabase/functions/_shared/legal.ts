@@ -13,7 +13,8 @@
 // owners then accept again before their next payment.
 
 /** The policy date (YYYY-MM-DD) and version: both must be final before a release. */
-const VERSION = '2026-12-23-draft-v2';
+// v3 (24 Dec): point 8 now has the 2-day rule from the legal drafts (it replaces the 3 extra days).
+const VERSION = '2026-12-24-draft-v3';
 const EFFECTIVE = '[date]';
 /** Contact phones shown to customers (approved by Abhinand, 24 Dec 2026). Empty list = no phone lines. */
 const CONTACT_PHONES: ReadonlyArray<{ number: string; name: string }> = [
@@ -132,8 +133,8 @@ Each payment buys one period. We can change prices for later periods, but never 
 ## 7. Changing your plan
 A bigger plan starts at once, and we take off the value of your unused days. A smaller plan starts when your paid period ends.
 
-## 8. When a period ends
-You get 3 extra days to pay, with everything working. The app shows the last date. After that, you can see and download your data but not change it.
+## 8. When a trial or paid period ends
+We remind you in the app before the end. After the end you have 2 more days to pay, and the app works as usual. If you pay in those 2 days, your new period starts from the day the old one ended. If you don't pay, you can still see and download your data, but you can't make changes. If you pay later, your new period starts on the day you pay, less the 2 days you already used. This is the same if you cancelled.
 
 ## 9. Refunds
 Our Refund and Cancellation Policy is part of these Terms.
