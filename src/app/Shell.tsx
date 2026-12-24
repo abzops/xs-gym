@@ -6,7 +6,7 @@ import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState,
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { AppearanceButton, AppearanceControl } from '../components/Appearance';
 import { Logo, Notice, Sheet } from '../components/ui';
-import { daysBetween, formatDate, todayInGym } from '../lib/dates';
+import { todayInGym } from '../lib/dates';
 import { isComplimentary, loadPricing } from '../lib/billingApi';
 import { useLang } from '../lib/lang';
 import { XS_AI_OPEN } from '../features/ai/openEvent';
@@ -22,7 +22,7 @@ import { EndNoticeBanner, EndNoticePopup } from '../components/end-notice/EndNot
 import { bannerWords, popupWords } from '../features/billing/endNoticeWords';
 import { ProfileButton } from '../features/settings/Profile';
 import { subWords } from '../features/billing/subscriptionWords';
-import { periodDay } from '../features/billing/periodDates';
+import { daysLeftTo, endDay } from '../features/billing/periodDates';
 
 const XsAiPanel = lazy(() => import('../features/ai/XsAi').then((m) => ({ default: m.XsAiPanel })));
 
@@ -83,10 +83,10 @@ export function Shell() {
   const trialEnds = ent ? (ent.effective_state === 'TRIALING' && (!notice || notice.stage === 'ending') ? ent.trial_ends_at : null)
     : subscription?.status === 'trial' ? subscription.trial_ends_at : null;
   // Server date when it sends one, so a wrong phone clock does not change the count.
-  const trialDays = trialEnds ? Math.max(0, daysBetween(ent?.today_ist ?? todayInGym(gym.timezone), trialEnds.slice(0, 10))) : null;
+  const trialDays = trialEnds ? daysLeftTo(trialEnds, ent?.today_ist ?? todayInGym(gym.timezone)) : null;   // same count as the Subscription page
   const sw = subWords(lang);
   const billingLink = can('billing.manage') ? <> <NavLink to={`${base}/billing`}><b>{canWrite ? sw.seePlans : sw.renewNow}</b></NavLink></> : null;
-  const day = (iso: string | null | undefined) => (iso ? (lang === 'ml' ? periodDay(iso, 'start', lang) : formatDate(iso.slice(0, 10))) : '');
+  const day = (iso: string | null | undefined) => (iso ? endDay(iso, lang) : '');   // these banner dates are all ends
   // The Subscription page's own card says the same, and its Pay would point at itself.
   const banner = notice && onBilling ? null
     : notice

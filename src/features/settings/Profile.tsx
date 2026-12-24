@@ -5,13 +5,13 @@ import { Link } from 'react-router';
 import { useAuth } from '../../app/auth';
 import { useGym } from '../../app/gym';
 import { Field, initials, Notice, Sheet, useToast } from '../../components/ui';
-import { formatDate } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
 import { rpc } from '../../lib/supabase';
 import { ROLE_LABEL } from '../../lib/types';
 import './profile.css';
 import { LangSwitch } from '../../components/end-notice/LangSwitch';
 import { useLang } from '../../lib/lang';
+import { endDay } from '../billing/periodDates';
 
 type Profile = { name: string | null; login: string | null; photo: string | null; months: number | null };
 
@@ -133,7 +133,7 @@ function ProfileEditor({ profile, cacheKey, close }: { profile: Profile; cacheKe
     <section className="profile-plan">
       <div><span><CreditCard size={17} /> Current plan</span><span className={'tag ' + (canWrite ? 'ok' : 'warn')}>{state}</span></div>
       <strong>XS Gym{plan && ' · ' + plan}</strong>
-      {end && <p className="small">{trial ? 'Trial ends' : 'Paid until'} {formatDate(end)}</p>}
+      {end && <p className="small">{trial ? 'Trial ends' : 'Paid until'} {endDay(end)}</p>}
       {can('billing.manage') && <Link to={'/g/' + gym.slug + '/billing'} onClick={close}>Manage subscription <ChevronRight size={15} /></Link>}
     </section>
     {save.error && <Notice tone="bad">{errorMessage(save.error)}</Notice>}

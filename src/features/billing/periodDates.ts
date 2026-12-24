@@ -36,3 +36,20 @@ export function periodEnd(end: string, start: string | null | undefined, lang: L
 
 /** Day only ("3 February 2027"): for a period that starts when the customer pays, whose clock time moves with the payment. */
 export function periodDay(iso: string, edge: 'start' | 'end', lang: Lang = 'en'): string { return label(shown(iso, edge), lang, false); }
+
+/** Last day of a plan, trial or free access ("31 December 2026"): an end at 23:59:59 or at 00:00 of the
+ *  next day both show that day; an end in the middle of a day shows that day. Used on every screen. */
+export function endDay(end: string, lang: Lang = 'en'): string { return label(shown(end, 'end'), lang, false); }
+/** The day something happened (a receipt's date). */
+export function dayOf(iso: string, lang: Lang = 'en'): string { return label(Date.parse(iso), lang, false); }
+/** India date (YYYY-MM-DD) of the last day covered by an end. */
+export function lastDayIst(end: string): string {
+  const p = parts(shown(end, 'end'));
+  return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+}
+/** Whole days from today (India date) to the last covered day: 0 on the last day. Same count as the
+ *  server's notice ("ends in 7 days"). */
+export function daysLeftTo(end: string, todayIst?: string): number {
+  const today = todayIst ?? lastDayIst(new Date(Date.now() + 1000).toISOString());
+  return Math.max(0, Math.round((Date.parse(`${lastDayIst(end)}T00:00:00Z`) - Date.parse(`${today}T00:00:00Z`)) / 86_400_000));
+}

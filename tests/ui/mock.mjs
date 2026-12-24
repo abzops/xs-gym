@@ -60,7 +60,7 @@ export const state = { entitlements: ENTITLEMENTS.trial, admin: null, staff: fal
 // Reception login: no Subscription, staff or money reports.
 const STAFF_HIDDEN = new Set(['billing.manage', 'staff.manage', 'staff.read', 'gym.settings', 'audit.read', 'reports.financial']);
 // doc_type tax_invoice on purpose: the app must still show a plain payment receipt (not GST registered).
-const invoice = { id: 'inv1', gym_id: gym.id, payment_id: 'sp1', saas_payments: { payment_id: 'pay_TEST123' }, number: 'TEST/2026-27/0003', doc_type: 'tax_invoice', mode: 'test', issued_at: '2026-11-01T06:00:00Z',
+export const invoice = { id: 'inv1', gym_id: gym.id, payment_id: 'sp1', saas_payments: { payment_id: 'pay_TEST123' }, number: 'TEST/2026-27/0003', doc_type: 'tax_invoice', mode: 'test', issued_at: '2026-11-01T06:00:00Z',
   supplier: { name: 'Xelorsoft', email: 'support@xelorsoft.com', state_code: '32', gst_status: 'unconfirmed' }, customer: { name: 'Iron Temple Kozhikode', phone: '+919876500001', gym: gym.name },
   lines: [{ description: 'XS Gym Growth — 1 month', kind: 'new', amount_paise: 99900 }], subtotal_paise: 99900, credit_paise: 0, taxable_paise: 99900,
   cgst_paise: 7620, sgst_paise: 7620, igst_paise: 0, tax_paise: 15240, total_paise: 99900, gst_rate_bp: 1800, place_of_supply: '32', period_start: '2026-11-01T00:00:00Z',

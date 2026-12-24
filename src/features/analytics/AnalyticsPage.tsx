@@ -42,8 +42,11 @@ export function AnalyticsPage() {
   return (
     <div className="stack lg">
       <div className="page-head"><h1>Analytics</h1></div>
-      <Segmented label="View" value={tab} onChange={setTab}
-        options={[{ value: 'overview', label: 'Overview' }, { value: 'daily', label: 'Daily' }, { value: 'dues', label: 'Dues' }, { value: 'expiring', label: 'Expiring' }]} />
+      {/* Scrolls sideways when it doesn't fit (phone, large text: QA, 24 Dec), like the Members filters. */}
+      <div className="scroll-x">
+        <Segmented label="View" value={tab} onChange={setTab}
+          options={[{ value: 'overview', label: 'Overview' }, { value: 'daily', label: 'Daily' }, { value: 'dues', label: 'Dues' }, { value: 'expiring', label: 'Expiring' }]} />
+      </div>
       {tab === 'overview' && (charts ? <Overview /> : (
         <UpgradePrompt feature="analytics" title="See how your gym is doing">
           Revenue, profit, renewals, churn and charts for the last 3 to 12 months.
@@ -76,8 +79,10 @@ function Overview() {
   return (
     <div className="stack lg">
       <div className="row" style={{ justifyContent: 'space-between' }}>
-        <Segmented label="Period" value={range} onChange={setRange}
-          options={[{ value: '3', label: '3 months' }, { value: '6', label: '6 months' }, { value: '12', label: '12 months' }]} />
+        <div className="scroll-x">
+          <Segmented label="Period" value={range} onChange={setRange}
+            options={[{ value: '3', label: '3 months' }, { value: '6', label: '6 months' }, { value: '12', label: '12 months' }]} />
+        </div>
       </div>
       {q.isPending ? <Loading rows={6} /> : q.error ? <Notice tone="bad">{errorMessage(q.error)}</Notice> : <Charts a={q.data} />}
     </div>

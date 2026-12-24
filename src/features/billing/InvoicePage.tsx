@@ -5,9 +5,8 @@ import { useParams } from 'react-router';
 import { useGym } from '../../app/gym';
 import { BackLink, Empty, Loading, Notice } from '../../components/ui';
 import { loadInvoice } from '../../lib/billingApi';
-import { formatDate } from '../../lib/dates';
-import { periodDay, periodEnd, periodStart } from './periodDates';
-import { subWords } from './subscriptionWords';
+import { dayOf, periodEnd, periodStart } from './periodDates';
+import { subWords, type SubWords } from './subscriptionWords';
 import { useLang } from '../../lib/lang';
 import { errorMessage } from '../../lib/errors';
 import { formatINR } from '../../lib/money';
@@ -20,7 +19,7 @@ export function InvoicePage() {
   const { invoiceId } = useParams();
   const [lang] = useLang();
   const w = subWords(lang).inv;
-  const day = (iso: string | null | undefined) => (iso ? (lang === 'ml' ? periodDay(iso, 'start', lang) : formatDate(iso.slice(0, 10))) : '');
+  const day = (iso: string | null | undefined) => (iso ? dayOf(iso, lang) : '');
   const inv = useQuery({ queryKey: ['saas-invoice', invoiceId], queryFn: () => loadInvoice(invoiceId!), enabled: !!invoiceId });
   if (inv.isPending) return <Loading rows={6} />;
   if (inv.error) return <Notice tone="bad">{errorMessage(inv.error)}</Notice>;
@@ -64,7 +63,7 @@ export function InvoicePage() {
           <thead><tr><th>{w.forCol}</th><th className="n">{w.amount}</th></tr></thead>
           <tbody>
             {i.lines.map((l, n) => (
-              <tr key={n}><td><span lang="en">{l.description}</span>
+              <tr key={n}><td><span>{lineText(l.description, w)}</span>
                 {/* The period goes under the description, so nothing is squeezed on a phone (QA, 24 Dec). */}
                 <span className="inv-period-sm"><b>{w.period}:</b> {periodText}</span></td><td className="n">{formatINR(l.amount_paise, { showZeroPaise: true })}</td></tr>
             ))}
@@ -83,4 +82,10 @@ export function InvoicePage() {
       </article>
     </div>
   );
+}
+
+/** The plan line in the app's language: "XS Gym Starter — 1 month" (plan names stay as they are). */
+function lineText(description: string, w: SubWords['inv']): string {
+  const m = /^(XS Gym \S+(?: \S+)?) — (\d+) months?$/.exec(description);
+  return m ? `${m[1]} — ${w.months(Number(m[2]))}` : description;
 }

@@ -34,7 +34,7 @@ const en = {
   paidFrom: (a: string, b: string) => `Paid. Your paid period starts ${a} and runs to ${b}.`, paidUntil: (d: string) => `Paid until ${d}.`,
   pastDue: (a: string, b: string) => `Your plan ended on ${a}. Everything works until ${b}. Pay by then to keep making changes.`,
   grace: (d: string) => `Grace period: pay by ${d} to keep making changes.`,
-  cancelledUntil: (d: string) => `Cancelled. Everything works until ${d}; then the gym becomes read-only.`,
+  cancelledUntil: (d: string, n: number) => `Cancelled. Your plan ends on ${d}; everything works for ${n} more day${n === 1 ? '' : 's'} after it, then the gym is view only.`,
   trialUsed: 'This email or phone number already used its free trial. Choose a plan to start.',
   endedLong: 'Your subscription has ended. Your data is safe and readable; choose a plan to make changes again.',
   notice: {
@@ -52,11 +52,11 @@ const en = {
   refunded: 'Refunded', partRefunded: 'Part refunded', months: (n: number) => (n >= 12 ? '12 months' : `${n} month`), noPayments: 'No payments yet.',
   pay: { paid: 'Paid', created: 'Not finished', expired: 'Link expired', cancelled: 'Cancelled', failed: 'Failed' } as Record<string, string>,
   // cancel or resume
-  cancelTitle: 'Cancel or resume', cancelledKeep: (d: string) => `Cancelled. You keep full access until ${d}.`, resume: 'Resume subscription',
-  cancelText: (trial: boolean) => `Nothing is charged automatically, so there is nothing to stop. Cancelling stops reminders and ends access when the ${trial ? 'trial' : 'paid period'} ends. Your data stays readable.`,
+  cancelTitle: 'Cancel or resume', cancelledKeep: (d: string, n: number) => `Cancelled. Your plan ends on ${d}, then the app works as usual for ${n} more day${n === 1 ? '' : 's'} so you can pay.`, resume: 'Resume subscription',
+  cancelText: (trial: boolean, n: number) => `Nothing is charged automatically, so there is nothing to stop. Cancelling stops reminders. When the ${trial ? 'trial' : 'paid period'} ends you get the same ${n} days to pay as everyone; after that the gym is view only. Your data stays readable.`,
   cancelBtn: 'Cancel subscription', nothingToCancel: 'There is nothing to cancel.', questions: 'Questions:',
   ownerOnly: 'Only the gym owner can change or pay for the subscription.',
-  cancelSheetText: 'You keep everything until the current period ends. After that the gym is read-only; nothing is deleted, and paying again unlocks it.',
+  cancelSheetText: (n: number) => `You keep everything until the current period ends, and for ${n} more day${n === 1 ? '' : 's'} after it so you can pay. After that the gym is view only; nothing is deleted, and paying again unlocks it.`,
   whyLeaving: 'Why are you leaving? (optional)',
   toastResumed: 'Subscription resumed', toastUndo: 'Scheduled change removed', toastCancelled: 'Subscription cancelled', toastSaved: 'Billing details saved',
   // billing details and data
@@ -80,6 +80,7 @@ const en = {
     testStamp: 'TEST — NOT A REAL PAYMENT', paid: 'PAID', refunded: 'REFUNDED', partly: 'PARTLY REFUNDED',
     from: 'From', billedTo: 'Billed to', receivedFrom: 'Received from', forCol: 'For', receiptNo: 'Receipt no.', description: 'Description', period: 'Period', amount: 'Amount',
     credit: 'Credit for unused days of the previous plan', taxable: 'Taxable value', total: 'Total paid', refundedLine: 'Refunded',
+    months: (n: number): string => `${n} month${n === 1 ? '' : 's'}`,
   },
 };
 
@@ -133,7 +134,7 @@ const ml: SubWords = {
   paidFrom: (a, b) => `പണം അടച്ചു. ${a} മുതൽ ${b} വരെ.`, paidUntil: (d) => `${d} വരെ പണം അടച്ചിട്ടുണ്ട്.`,
   pastDue: (a, b) => `പ്ലാൻ ${a}-ന് കഴിഞ്ഞു. ${b} വരെ എല്ലാം പഴയതുപോലെ. അതിനു മുമ്പ് പണം അടയ്ക്കൂ.`,
   grace: (d) => `അധിക സമയം: ${d}-ന് മുമ്പ് പണം അടയ്ക്കൂ.`,
-  cancelledUntil: (d) => `റദ്ദാക്കി. ${d} വരെ എല്ലാം പഴയതുപോലെ; അതിനു ശേഷം കാണാൻ മാത്രം.`,
+  cancelledUntil: (d, n) => `റദ്ദാക്കി. പ്ലാൻ ${d}-ന് തീരും; അതിനു ശേഷം ${n} ദിവസം കൂടി എല്ലാം പഴയതുപോലെ, പിന്നെ കാണാൻ മാത്രം.`,
   trialUsed: 'ഈ ഇമെയിലോ ഫോൺ നമ്പറോ ഫ്രീ ട്രയൽ ഉപയോഗിച്ചു കഴിഞ്ഞു. തുടങ്ങാൻ ഒരു പ്ലാൻ എടുക്കൂ.',
   endedLong: 'സബ്സ്ക്രിപ്ഷൻ കഴിഞ്ഞു. വിവരങ്ങൾ സുരക്ഷിതം, കാണാം. മാറ്റങ്ങൾ വരുത്താൻ ഒരു പ്ലാൻ എടുക്കൂ.',
   notice: {
@@ -148,11 +149,11 @@ const ml: SubWords = {
   invoicesTitle: 'ഇൻവോയ്സുകളും പേയ്‌മെന്റുകളും', taxInvoice: 'ടാക്സ് ഇൻവോയ്സ്', receipt: 'രസീത്', test: 'ടെസ്റ്റ്',
   refunded: 'തിരികെ നൽകി', partRefunded: 'ഭാഗികമായി തിരികെ നൽകി', months: (n) => `${n >= 12 ? 12 : n} മാസം`, noPayments: 'ഇതുവരെ പേയ്‌മെന്റ് ഇല്ല.',
   pay: { paid: 'അടച്ചു', created: 'പൂർത്തിയായില്ല', expired: 'ലിങ്ക് കാലഹരണപ്പെട്ടു', cancelled: 'റദ്ദാക്കി', failed: 'പരാജയപ്പെട്ടു' },
-  cancelTitle: 'റദ്ദാക്കാം / തുടരാം', cancelledKeep: (d) => `റദ്ദാക്കി. ${d} വരെ എല്ലാം ഉപയോഗിക്കാം.`, resume: 'സബ്സ്ക്രിപ്ഷൻ തുടരാം',
-  cancelText: (trial) => `പണം തനിയെ പിടിക്കില്ല, അതുകൊണ്ട് നിർത്താൻ ഒന്നുമില്ല. റദ്ദാക്കിയാൽ ഓർമ്മപ്പെടുത്തലുകൾ നിൽക്കും, ${trial ? 'ട്രയൽ' : 'പണം അടച്ച കാലയളവ്'} തീരുമ്പോൾ ഉപയോഗവും. വിവരങ്ങൾ കാണാം.`,
+  cancelTitle: 'റദ്ദാക്കാം / തുടരാം', cancelledKeep: (d, n) => `റദ്ദാക്കി. പ്ലാൻ ${d}-ന് തീരും; പണം അടയ്ക്കാൻ അതിനു ശേഷം ${n} ദിവസം കൂടി ആപ്പ് പഴയതുപോലെ.`, resume: 'സബ്സ്ക്രിപ്ഷൻ തുടരാം',
+  cancelText: (trial, n) => `പണം തനിയെ പിടിക്കില്ല, അതുകൊണ്ട് നിർത്താൻ ഒന്നുമില്ല. റദ്ദാക്കിയാൽ ഓർമ്മപ്പെടുത്തലുകൾ നിൽക്കും. ${trial ? 'ട്രയൽ' : 'പണം അടച്ച കാലയളവ്'} തീർന്നാൽ എല്ലാവർക്കുമുള്ള പോലെ പണം അടയ്ക്കാൻ ${n} ദിവസം കിട്ടും; പിന്നെ കാണാൻ മാത്രം. വിവരങ്ങൾ കാണാം.`,
   cancelBtn: 'സബ്സ്ക്രിപ്ഷൻ റദ്ദാക്കാം', nothingToCancel: 'റദ്ദാക്കാൻ ഒന്നുമില്ല.', questions: 'സംശയങ്ങൾ:',
   ownerOnly: 'ജിം ഉടമയ്ക്ക് മാത്രമേ സബ്സ്ക്രിപ്ഷൻ മാറ്റാനും പണം അടയ്ക്കാനും പറ്റൂ.',
-  cancelSheetText: 'ഇപ്പോഴത്തെ കാലയളവ് തീരുന്നതു വരെ എല്ലാം ഉപയോഗിക്കാം. പിന്നെ കാണാൻ മാത്രം; ഒന്നും ഡിലീറ്റ് ആകില്ല, വീണ്ടും അടച്ചാൽ തുറക്കും.',
+  cancelSheetText: (n) => `ഇപ്പോഴത്തെ കാലയളവ് തീരുന്നതു വരെയും, പണം അടയ്ക്കാൻ അതിനു ശേഷം ${n} ദിവസം കൂടിയും എല്ലാം ഉപയോഗിക്കാം. പിന്നെ കാണാൻ മാത്രം; ഒന്നും ഡിലീറ്റ് ആകില്ല, വീണ്ടും അടച്ചാൽ തുറക്കും.`,
   whyLeaving: 'എന്തുകൊണ്ട് നിർത്തുന്നു? (വേണമെങ്കിൽ)',
   toastResumed: 'സബ്സ്ക്രിപ്ഷൻ തുടരുന്നു', toastUndo: 'മാറ്റം ഒഴിവാക്കി', toastCancelled: 'സബ്സ്ക്രിപ്ഷൻ റദ്ദാക്കി', toastSaved: 'ബില്ലിങ് വിവരങ്ങൾ സേവ് ചെയ്തു',
   detailsTitle: 'ബില്ലിങ് വിവരങ്ങൾ', detailsText: 'ഇൻവോയ്സുകളിൽ ഇതു വരും. ബിസിനസിന് ജി.എസ്.ടി. രജിസ്ട്രേഷൻ ഉണ്ടെങ്കിൽ GSTIN ചേർക്കൂ.',
@@ -173,6 +174,7 @@ const ml: SubWords = {
     testStamp: 'ടെസ്റ്റ് — യഥാർത്ഥ പേയ്‌മെന്റ് അല്ല', paid: 'അടച്ചു', refunded: 'തിരികെ നൽകി', partly: 'ഭാഗികമായി തിരികെ നൽകി',
     from: 'നൽകുന്നത്', billedTo: 'ലഭിക്കുന്നത്', receivedFrom: 'പണം നൽകിയത്', forCol: 'എന്തിന്', receiptNo: 'രസീത് നമ്പർ', description: 'വിവരം', period: 'കാലയളവ്', amount: 'തുക',
     credit: 'മുൻ പ്ലാനിൽ ബാക്കിയുള്ള ദിവസങ്ങളുടെ തുക', taxable: 'നികുതി ബാധകമായ തുക', total: 'ആകെ അടച്ചത്', refundedLine: 'തിരികെ നൽകിയത്',
+    months: (n) => `${n} മാസം`,
   },
 };
 

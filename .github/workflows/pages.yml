@@ -66,6 +66,8 @@ jobs:
           for size in phone tablet laptop; do ONLY=$size node tests/ui/end-notice.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/end-notice; done
           node tests/ui/sheet.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/"
           mkdir -p /tmp/xs-ai-screens/one-language /tmp/xs-ai-screens/phone-fit
+          mkdir -p /tmp/xs-ai-screens/end-dates
+          node tests/ui/end-dates.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/end-dates
           node tests/ui/one-language.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/one-language
           node tests/ui/phone-fit.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/phone-fit
       - uses: actions/upload-artifact@v4

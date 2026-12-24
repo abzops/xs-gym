@@ -126,7 +126,7 @@
 
 /* "Ask XS AI" row, phone only (spec section 2): full width, 48 px, orb 28, text 17 px on one line, 1 px line, no shadow. */
 .ask-ai { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 14px; margin-top: 10px;
-  border: 1px solid var(--hair); border-radius: var(--r); background: var(--paper); color: var(--ink); font: inherit; font-size: 17px;
+  border: 1px solid var(--hair); border-radius: var(--r); background: var(--paper); color: var(--ink); font: inherit; font-size: 1.0625rem;   /* 17 px, grows with large text */
   font-weight: 600; text-align: left; cursor: pointer; }
 .ask-ai > span:not(.xs-orb) { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ask-ai svg { color: var(--graphite); flex: none; }
