@@ -35,6 +35,11 @@ for (const [size, w, h] of sizes) for (const big of [false, true]) for (const la
         if (cs.display === 'none' || cs.visibility === 'hidden' || !el.offsetParent && cs.position !== 'fixed') continue;
         const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
         if (!own) continue;
+        // A row meant to scroll sideways (filters) is fine.
+        let sc = el.parentElement, scrolls = false;
+        while (sc && sc !== document.body) { const o = getComputedStyle(sc).overflowX; if (o === 'auto' || o === 'scroll') { scrolls = true; break; } sc = sc.parentElement; }
+        if (scrolls) continue;
+        if (/^H[1-3]$/.test(el.tagName) && el.scrollWidth > el.clientWidth + 1) cut.push(`title wider than its box: "${el.textContent.trim().slice(0, 40)}"`);
         if (el.scrollWidth > el.clientWidth + 1 && (cs.overflow !== 'visible' || cs.textOverflow === 'ellipsis' || cs.overflowX !== 'visible')) cut.push(`${el.tagName.toLowerCase()}.${el.className}: "${el.textContent.trim().slice(0, 40)}"`);
         const box = el.getBoundingClientRect();
         if (box.right > document.documentElement.clientWidth + 1) cut.push(`past edge by ${Math.round(box.right - document.documentElement.clientWidth)}px: ${el.tagName.toLowerCase()}.${el.className} "${el.textContent.trim().slice(0, 40)}"`);
