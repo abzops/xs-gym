@@ -62,7 +62,7 @@ export function PricingPage() {
                 <h2>Billing, renewals and your data</h2>
                 <dl className="pr-faq">
                   <dt>What happens after the free trial?</dt>
-                  <dd>Choose a plan and pay for a month or a year. If you don’t, your gym becomes read-only: you can still see and export everything, and it unlocks the moment you pay.</dd>
+                  <dd>Choose a plan and pay for a month or a year. After it ends the app works as usual for {pricing.data.terms.grace_days} more {pricing.data.terms.grace_days === 1 ? 'day' : 'days'} so you can pay. After that the gym is view only: you can still see and export everything, and it unlocks the moment you pay.</dd>
                   <dt>Will I be charged automatically?</dt>
                   <dd>No. Each payment buys one period. We remind you before it ends, and you pay for the next one when you choose.</dd>
                   <dt>Can I change plans?</dt>
