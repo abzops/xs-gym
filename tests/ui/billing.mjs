@@ -70,7 +70,7 @@ const cases = [
     await p.getByText('Net collected').first().waitFor();        // Daily report stays on every plan
     await p.getByRole('button', { name: 'Overview' }).click();
     await p.getByText('See how your gym is doing').waitFor();
-    return (await p.locator('.xsai-floating-launcher').count()) === 0;
+    return (await p.locator('.xsai-tab, .xsai-nav, .ask-ai').count()) === 0;   // Starter has no XS AI: hidden everywhere
   }],
   ['enquiries-starter', `${g}/enquiries`, 'starter', null, async (p) => {
     await p.getByText('Never lose a walk-in or Instagram lead').waitFor();

@@ -79,6 +79,13 @@
 .invoice .fine { color: #555; font-size: var(--t-xs); margin-top: 18px; line-height: 1.5; }
 .invoice .test-stamp { color: #C93400; border: 2px solid #C93400; border-radius: 6px; padding: 2px 8px; font-weight: 800; font-size: var(--t-xs); }
 @media (max-width: 560px) { .invoice { padding: 18px; } .invoice .parties { grid-template-columns: 1fr; } }
+/* The receipt never gets wider than a phone with large text (QA, 24 Dec: 8 px too wide). */
+.invoice { min-width: 0; overflow-wrap: break-word; }
+.invoice .parties > div, .invoice .inv-head > div { min-width: 0; }
+.invoice td.n, .invoice th.n { white-space: nowrap; }
+.invoice .inv-period-sm { display: block; margin-top: 4px; color: #555; font-size: var(--t-xs); }
+.invoice .inv-period-sm b { font-weight: 600; }
+@media (max-width: 560px) { .invoice { padding: 14px; } .invoice td, .invoice th { padding: 8px 4px; } }
 @media print {
   .no-print, .sidebar, .tabbar, .topbar, .xsai-fab { display: none !important; }
   .invoice { border: 0; padding: 0; }

@@ -28,6 +28,7 @@ export function InvoicePage() {
   if (!i) return <Empty title={w.notFound} />;
   // Not registered under GST: always a payment receipt, never a tax invoice or a GST line (legal drafts v2, Part 4).
   const gatewayId = i.saas_payments?.payment_id ?? null;
+  const periodText = `${i.period_start ? periodStart(i.period_start, lang) : ''} – ${i.period_end ? periodEnd(i.period_end, i.period_start, lang) : ''}`;
   return (
     <div className="stack lg">
       <div className="page-head no-print">
@@ -60,14 +61,16 @@ export function InvoicePage() {
           </div>
         </div>
         <table>
-          <thead><tr><th>{w.forCol}</th><th>{w.period}</th><th className="n">{w.amount}</th></tr></thead>
+          <thead><tr><th>{w.forCol}</th><th className="n">{w.amount}</th></tr></thead>
           <tbody>
             {i.lines.map((l, n) => (
-              <tr key={n}><td lang="en">{l.description}</td><td>{i.period_start ? periodStart(i.period_start, lang) : ''} – {i.period_end ? periodEnd(i.period_end, i.period_start, lang) : ''}</td><td className="n">{formatINR(l.amount_paise, { showZeroPaise: true })}</td></tr>
+              <tr key={n}><td><span lang="en">{l.description}</span>
+                {/* The period goes under the description, so nothing is squeezed on a phone (QA, 24 Dec). */}
+                <span className="inv-period-sm"><b>{w.period}:</b> {periodText}</span></td><td className="n">{formatINR(l.amount_paise, { showZeroPaise: true })}</td></tr>
             ))}
-            {i.credit_paise > 0 && <tr><td colSpan={2}>{w.credit}</td><td className="n">−{formatINR(i.credit_paise, { showZeroPaise: true })}</td></tr>}
-            <tr className="total"><td colSpan={2}>{w.total}</td><td className="n">{formatINR(i.total_paise, { showZeroPaise: true })}</td></tr>
-            {i.refunded_paise > 0 && <tr><td colSpan={2}>{w.refundedLine}</td><td className="n">−{formatINR(i.refunded_paise, { showZeroPaise: true })}</td></tr>}
+            {i.credit_paise > 0 && <tr><td>{w.credit}</td><td className="n">−{formatINR(i.credit_paise, { showZeroPaise: true })}</td></tr>}
+            <tr className="total"><td>{w.total}</td><td className="n">{formatINR(i.total_paise, { showZeroPaise: true })}</td></tr>
+            {i.refunded_paise > 0 && <tr><td>{w.refundedLine}</td><td className="n">−{formatINR(i.refunded_paise, { showZeroPaise: true })}</td></tr>}
           </tbody>
         </table>
         {/* Receipt wording is legal text (legal drafts Part 4): English until the lawyer and CA give a Malayalam version. */}

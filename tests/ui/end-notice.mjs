@@ -105,7 +105,7 @@ async function layout(page, label) {
     if (ban && !document.querySelector('.end-dialog')) {
       const a = ban.getBoundingClientRect();
       const hit = (b) => !(a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
-      for (const sel of ['.tabbar', '.xsai-floating-launcher', 'button[type="submit"]', '.page-head .btn', '.topbar']) {
+      for (const sel of ['.tabbar', '.xsai-tab', 'button[type="submit"]', '.page-head .btn', '.topbar']) {
         for (const el of document.querySelectorAll(sel)) if (visible(el) && hit(el.getBoundingClientRect())) out.push(`banner covers ${sel}`);
       }
     }
@@ -171,7 +171,7 @@ for (const size of SIZES) for (const large of [false, true]) {
     ok(await banner(page).count() === 0, `${tag} Subscription: no banner (its own card says it)`);
     const h1 = await page.locator('.billing-head h1').evaluate((el) => [el.scrollWidth, el.clientWidth]);
     ok(h1[0] <= h1[1] + 1, `${tag} Subscription: title not cut (${h1})`);
-    ok(await page.locator('.xsai-floating-launcher').count() === 0, `${tag} Subscription: no XS AI button`);
+    ok(await page.locator('main .xs-orb').count() === 0, `${tag} Subscription: nothing of XS AI over the page`);
     const card = norm(await page.getByTestId('sub-card').innerText());
     ok(card.includes('Free trial ended') && card.includes('Pay before 2 Jan, 11:59 pm') && !card.includes('Pro'), `${tag} Subscription card: what happened, no plan name`);
     const first = await page.locator('.plan-go').first().boundingBox();

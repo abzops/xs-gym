@@ -122,6 +122,15 @@ select p.gym_id, p.id,
    and not exists (select 1 from public.saas_periods x where x.payment_id = p.id);
 
 
+-- The payment terms text said "3 more days" and nothing about cancelling (QA, 24 Dec). The app now
+-- writes this sentence itself, with the number from past_due_days, in the app's language; the stored
+-- text is corrected too, unless someone already changed it by hand.
+alter table public.saas_billing_settings alter column payment_terms set default
+  'Plans are prepaid for one month or one year. Nothing renews or is charged automatically: you pay for the next period when you choose. There are no setup fees or hidden charges. When a trial or paid period ends, also after cancelling, the app works as usual for 2 more days so you can pay; after that your data stays safe and readable, and changes resume as soon as you pay.';
+update public.saas_billing_settings set payment_terms =
+  'Plans are prepaid for one month or one year. Nothing renews or is charged automatically: you pay for the next period when you choose. There are no setup fees or hidden charges. When a trial or paid period ends, also after cancelling, the app works as usual for 2 more days so you can pay; after that your data stays safe and readable, and changes resume as soon as you pay.'
+ where payment_terms = 'Plans are prepaid for one month or one year. Nothing renews or is charged automatically: you pay for the next period when you choose. There are no setup fees or hidden charges. If a period ends unpaid, you keep full access for 3 more days; after that your data stays safe and readable, and changes resume as soon as you pay. Payments are not refundable once a period has started, except where the law requires.';
+
 -- ---------------------------------------------------------------- helpers
 create function private.saas_value(x public.saas_periods) returns int language sql immutable set search_path = '' as $$
   select x.cash_paise + x.credit_in_paise - x.refund_borne_paise;

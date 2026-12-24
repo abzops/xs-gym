@@ -59,7 +59,8 @@ jobs:
           done
           curl -fsS http://127.0.0.1:4173/xs-gym/ >/dev/null
           node tests/ui/xs-ai.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/"
-          node tests/ui/floating-ai.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/"
+          mkdir -p /tmp/xs-ai-screens/xs-ai-place
+          node tests/ui/xs-ai-place.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/xs-ai-place
           mkdir -p /tmp/xs-ai-screens/billing
           node tests/ui/billing.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/billing
           for size in phone tablet laptop; do ONLY=$size node tests/ui/end-notice.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/end-notice; done

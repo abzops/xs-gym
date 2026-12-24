@@ -10,6 +10,8 @@ import { rpc, supabase } from '../../lib/supabase';
 import type { MemberOverview } from '../../lib/types';
 import './dashboard.css';
 import { GettingStarted } from './GettingStarted';
+import { XsOrb } from '../../components/xs-ai/Orb';
+import { openXsAi } from '../ai/openEvent';
 
 type Summary = {
   today: string; timezone: string; active_members: number; in_grace: number; expiring_today: number;
@@ -27,7 +29,7 @@ function greeting(timeZone: string) {
 }
 
 export function Dashboard() {
-  const { gym, can } = useGym();
+  const { gym, can, has } = useGym();
   const base = `/g/${gym.slug}`;
   const summary = useQuery({
     queryKey: ['dashboard', gym.id],
@@ -73,6 +75,8 @@ export function Dashboard() {
         {can('expenses.record') && <Link className="q" data-write to={`${base}/expenses?new=1`}><span className="q-ico"><ReceiptIndianRupee size={21} /></span><span>Expense</span></Link>}
         {can('reports.financial') && <Link className="q" to={`${base}/analytics`}><span className="q-ico"><BarChart3 size={21} /></span><span>Analytics</span></Link>}
       </nav>
+      {/* Phone only: the side menu already shows XS AI on tablet and laptop (spec section 2). */}
+      {has('xs_ai') && <button type="button" className="ask-ai" onClick={openXsAi}><XsOrb size={28} /><span>Ask XS AI</span><ChevronRight size={18} /></button>}
 
       {f ? (
         <PushLink className="hero-card" to={`${base}/payments`}>

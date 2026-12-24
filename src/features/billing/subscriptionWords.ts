@@ -67,6 +67,7 @@ const en = {
   provisionalQuote: 'Provisional price. Online payment opens once Xelorsoft confirms prices; until then only test payments work.',
   receiptCycle: (yearly: boolean): string => (yearly ? 'Yearly' : 'Monthly'),
   // older app banners (no plan-end notice)
+  paymentTerms: (n: number) => `Plans are prepaid for one month or one year. Nothing renews or is charged automatically: you pay for the next period when you choose. There are no setup fees or hidden charges. When a trial or paid period ends, also after cancelling, the app works as usual for ${n} more day${n === 1 ? '' : 's'} so you can pay; after that your data stays safe and readable, and changes resume as soon as you pay.`,
   seePlans: 'See plans', renewNow: 'Renew now', close: 'Close', currentSub: 'Current subscription', plansLabel: 'Plans',
   planLabel: (plan: string) => `${plan} plan`,
   bannerEnded: 'Subscription ended. You can view and export, but changes are paused.', bannerAskOwner: ' Ask the gym owner to renew.',
@@ -160,6 +161,7 @@ const ml: SubWords = {
   dataTitle: 'നിങ്ങളുടെ വിവരങ്ങൾ', dataText: 'അംഗങ്ങളുടെയും പേയ്‌മെന്റുകളുടെയും വിവരങ്ങൾ എപ്പോഴും ഡൗൺലോഡ് ചെയ്യാം.', preparing: 'തയ്യാറാക്കുന്നു…', downloadCsv: 'CSV ഡൗൺലോഡ്',
   provisionalQuote: 'വില ഉറപ്പായിട്ടില്ല. Xelorsoft വില ഉറപ്പിച്ച ശേഷം ഓൺലൈൻ പേയ്‌മെന്റ് തുറക്കും; അതുവരെ ടെസ്റ്റ് പേയ്‌മെന്റ് മാത്രം.',
   receiptCycle: (yearly) => (yearly ? 'വർഷം' : 'മാസം'),
+  paymentTerms: (n) => `ഒരു മാസത്തേക്കോ ഒരു വർഷത്തേക്കോ മുൻകൂട്ടി പണം അടയ്ക്കുന്ന പ്ലാനുകൾ. ഒന്നും തനിയെ പുതുക്കുകയോ പണം തനിയെ പിടിക്കുകയോ ഇല്ല: അടുത്ത കാലയളവിന് നിങ്ങൾ തീരുമാനിക്കുമ്പോൾ അടയ്ക്കാം. സെറ്റപ്പ് ഫീസോ മറഞ്ഞ ചാർജുകളോ ഇല്ല. ട്രയലോ പണം അടച്ച കാലയളവോ തീർന്നാൽ, റദ്ദാക്കിയ ശേഷവും, പണം അടയ്ക്കാൻ ${n} ദിവസം കൂടി ആപ്പ് പഴയതുപോലെ ഉപയോഗിക്കാം; അതിനു ശേഷം വിവരങ്ങൾ സുരക്ഷിതം, കാണാം; പണം അടച്ചാലുടൻ മാറ്റങ്ങൾ വീണ്ടും വരുത്താം.`,
   seePlans: 'പ്ലാനുകൾ കാണാം', renewNow: 'ഇപ്പോൾ പുതുക്കാം', close: 'അടയ്ക്കൂ', currentSub: 'ഇപ്പോഴത്തെ സബ്സ്ക്രിപ്ഷൻ', plansLabel: 'പ്ലാനുകൾ',
   planLabel: (plan) => `${plan} പ്ലാൻ`,
   bannerEnded: 'സബ്സ്ക്രിപ്ഷൻ കഴിഞ്ഞു. കാണാനും ഡൗൺലോഡ് ചെയ്യാനും പറ്റും, മാറ്റങ്ങൾ നിർത്തിയിരിക്കുന്നു.', bannerAskOwner: ' പുതുക്കാൻ ഉടമയോട് പറയൂ.',

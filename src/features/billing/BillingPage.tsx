@@ -249,8 +249,8 @@ export function BillingPage() {
               <div className="row"><button className="btn danger" onClick={() => setCancelling(true)}>{sw.cancelBtn}</button></div>
             </>
           ) : <p className="terms">{sw.nothingToCancel}</p>}
-          {/* Refund text is legal text: English until the lawyer gives a Malayalam version. */}
-          {pricing.data && <p className="terms"><ShieldCheck size={14} /> <span lang="en">{LEGAL.refundShort} <a href={legalHref('refunds')} target="_blank" rel="noopener">Full refund policy</a>.</span> {sw.questions} <a href={`mailto:${LEGAL.seller.email}`}>{LEGAL.seller.email}</a></p>}
+          {/* Payment terms in the app's language with the extra days from the setting; the refund text is legal text (English until the lawyer gives Malayalam). */}
+          {pricing.data && <p className="terms" data-testid="payment-terms"><ShieldCheck size={14} /> {sw.paymentTerms(pricing.data.terms.grace_days)} <span lang="en">{LEGAL.refundShort} <a href={legalHref('refunds')} target="_blank" rel="noopener">Full refund policy</a>.</span> {sw.questions} <a href={`mailto:${LEGAL.seller.email}`}>{LEGAL.seller.email}</a></p>}
         </section>
       )}
 

@@ -92,7 +92,8 @@ with sync_playwright() as p:
         """Uses the platform's own navigation: tab bar / More sheet on phone, sidebar elsewhere."""
         if PLATFORM == 'phone':
             bar = page.locator('nav.tabbar')
-            expect(bar.get_by_role('link')).to_have_count(4, timeout=8000)
+            # five tabs: four links, or three links and the XS AI tab when the plan has XS AI, then More
+            expect(bar.locator('a, button')).to_have_count(5, timeout=8000)
             link = bar.get_by_role('link', name=label, exact=True)
             if link.count():
                 tap(link)
