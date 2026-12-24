@@ -163,3 +163,6 @@
 /* Back from Razorpay, money not confirmed: words, then one button. */
 .return-wait { display: grid; gap: 10px; }
 .check-again { min-height: 3rem; justify-self: start; white-space: normal; line-height: 1.35; padding-block: 8px; }
+/* A minus sign never sits alone above its amount (QA 13). */
+.quote .amt { white-space: nowrap; flex: none; }
+.sub-hero .upcoming { display: block; margin-top: 6px; font-weight: 600; }

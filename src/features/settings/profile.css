@@ -45,3 +45,6 @@
 }
 .profile-lang { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
 .profile-lang > span { display: inline-flex; align-items: center; gap: 8px; font-size: var(--t-sm); font-weight: 600; }
+/* The receipt never gets wider than the phone with large text (QA 14). */
+.gym-receipt, .gym-receipt .profile-plan { min-width: 0; max-width: 100%; }
+.gym-receipt h2, .gym-receipt p, .gym-receipt strong { overflow-wrap: anywhere; }

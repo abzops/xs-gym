@@ -125,14 +125,15 @@ const shot = async (page, name) => { await page.screenshot({ path: `${outDir}/${
 for (const size of SIZES) for (const large of [false, true]) {
   const tag = `${size[0]}${large ? '-large' : ''}`;
 
-  // Before the end: banner only (English line, Malayalam line), with Pay for the owner.
+  // Before the end: banner only, in the one app language (English by default), with Pay for the owner.
   for (const [k, en, ml, n] of [['dec29', 'Your free trial ends in 2 days', 'ഫ്രീ ട്രയൽ 2 ദിവസം കൂടി മാത്രം', '01a'],
     ['dec30', 'Your free trial ends tomorrow', 'ഫ്രീ ട്രയൽ നാളെ തീരും', '01b'], ['dec31', 'Your free trial ends today', 'ഫ്രീ ട്രയൽ ഇന്ന് തീരും', '01c']]) {
     for (const staff of [false, true]) {
-      const { ctx, page, errors } = await open({ size, large, staff, ent: S[k] });
+      const lang = staff ? 'ml' : undefined;   // owner: nobody chose → English; staff: chose Malayalam
+      const { ctx, page, errors } = await open({ size, large, staff, ent: S[k], lang });
       ok(await popup(page).count() === 0, `${tag} ${k}: no popup before the end`);
       const b = norm(await banner(page).innerText());
-      ok(b.includes(en) && b.includes(ml), `${tag} ${k}: "${en}" / "${ml}"`);
+      ok(staff ? b.includes(ml) && !b.includes(en) : b.includes(en) && !b.includes(ml), `${tag} ${k}: one language only, "${staff ? ml : en}"`);
       ok(await banner(page).getByRole('link', { name: /Pay/ }).count() === (staff ? 0 : 1), `${tag} ${k} ${staff ? 'staff: no Pay' : 'owner: Pay'}`);
       await layout(page, `${tag} ${k} ${staff ? 'staff' : 'owner'}`);
       await shot(page, `${tag}-01-${n}-${k}-banner-${staff ? 'staff' : 'owner'}`);
@@ -140,27 +141,30 @@ for (const size of SIZES) for (const large of [false, true]) {
     }
   }
 
-  // 1 Jan, owner: popup starts in Malayalam; English after the switch; price from the pricing data.
+  // 1 Jan, owner: popup starts in English (nobody chose); Malayalam after the switch; price from the pricing data.
   { const { ctx, page, errors } = await open({ size, large, ent: S.jan1 });
     await popup(page).waitFor();
     let t = norm(await popup(page).innerText());
-    ok(t.includes('ഫ്രീ ട്രയൽ കഴിഞ്ഞു') && t.includes('ജനുവരി 2, രാത്രി 11:59 വരെ ആപ്പ് പഴയതുപോലെ ഉപയോഗിക്കാം.')
-      && t.includes('മാസം ₹499 മുതൽ.') && t.includes('ഒന്നും ഡിലീറ്റ് ആകില്ല.'), `${tag} jan1 owner: Malayalam first, with price`);
-    ok(!t.includes('The app works'), `${tag} jan1 owner: one language at a time`);
-    await bodyFits(page, `${tag} jan1 owner ml`);
-    await layout(page, `${tag} jan1 owner popup ml`);
-    await layout(page, `${tag}-02-jan1-owner-popup-ml`);
-    await shot(page, `${tag}-02-jan1-owner-popup-ml`);
-    await page.getByRole('button', { name: 'English' }).click();
-    t = norm(await popup(page).innerText());
     ok(t.includes('Your free trial has ended') && t.includes('The app works as usual until 2 Jan, 11:59 pm.')
       && t.includes('Pay before then to keep using it. From ₹499 a month.')
-      && t.includes("If you don't pay, you can only view and download. Nothing is deleted."), `${tag} jan1 owner: English words`);
+      && t.includes("If you don't pay, you can only view and download. Nothing is deleted."), `${tag} jan1 owner: English first, with price`);
+    ok(!t.includes('ഫ്രീ ട്രയൽ'), `${tag} jan1 owner: one language at a time`);
     ok(!/urgent|immediately|warning|lose|penalty|hurry/i.test(t), `${tag} jan1: no fear or pressure words`);
     ok(await page.getByRole('button', { name: 'Pay', exact: true }).count() === 1 && await page.getByRole('button', { name: 'Later' }).count() === 1, `${tag} jan1 owner: Pay and Later`);
     await bodyFits(page, `${tag} jan1 owner en`);
     await layout(page, `${tag} jan1 owner popup en`);
-    await shot(page, `${tag}-03-jan1-owner-popup-en`);
+    await shot(page, `${tag}-02-jan1-owner-popup-en`);
+    await page.getByRole('button', { name: 'മലയാളം' }).click();
+    t = norm(await popup(page).innerText());
+    ok(t.includes('ഫ്രീ ട്രയൽ കഴിഞ്ഞു') && t.includes('ജനുവരി 2, രാത്രി 11:59 വരെ ആപ്പ് പഴയതുപോലെ ഉപയോഗിക്കാം.')
+      && t.includes('മാസം ₹499 മുതൽ.') && t.includes('ഒന്നും ഡിലീറ്റ് ആകില്ല.'), `${tag} jan1 owner: Malayalam after the switch`);
+    ok(!t.includes('The app works'), `${tag} jan1 owner ml: one language`);
+    const bml = norm(await banner(page).innerText());
+    ok(bml.includes('ട്രയൽ കഴിഞ്ഞു') && !bml.includes('Free trial ended'), `${tag} jan1: the switch changes the banner too (one setting)`);
+    await bodyFits(page, `${tag} jan1 owner ml`);
+    await layout(page, `${tag}-03-jan1-owner-popup-ml`);
+    await shot(page, `${tag}-03-jan1-owner-popup-ml`);
+    await page.getByRole('button', { name: 'English' }).click();
     // Pay opens Subscription: no banner, no XS AI button, and a price with its button on the first screen.
     await page.getByRole('button', { name: 'Pay', exact: true }).click();
     await page.waitForURL(/\/billing$/); await page.getByRole('heading', { name: 'Choose a plan' }).waitFor(); await page.waitForTimeout(500);
@@ -176,19 +180,23 @@ for (const size of SIZES) for (const large of [false, true]) {
     await shot(page, `${tag}-04-subscription-from-popup-en`);
     await page.getByRole('button', { name: 'മലയാളം' }).first().click(); await page.waitForTimeout(200);
     ok(norm(await page.getByTestId('sub-card').innerText()).includes('ഫ്രീ ട്രയൽ കഴിഞ്ഞു'), `${tag} Subscription follows the language`);
+    const h1ml = await page.locator('.billing-head h1').evaluate((el) => { const r = el.getBoundingClientRect(), s2 = el.parentElement.querySelector('.lang-switch').getBoundingClientRect();
+      return [el.scrollWidth, el.clientWidth, r.right <= s2.left + 1 || r.bottom <= s2.top + 1 || s2.bottom <= r.top + 1]; });
+    ok(h1ml[0] <= h1ml[1] + 1 && h1ml[2], `${tag} Subscription ml: title not cut or covered by the switch (QA 11)`);
     await layout(page, `${tag}-04-subscription-from-popup-ml`);
     await shot(page, `${tag}-04-subscription-from-popup-ml`);
+    await page.getByRole('button', { name: 'English' }).first().click(); await page.waitForTimeout(200);
     await page.goto(home); await page.locator('.main').waitFor(); await page.waitForTimeout(1200);
     ok(await popup(page).count() === 0 && await banner(page).count() === 1, `${tag} jan1: second opening the same day, banner only`);
     const b = norm(await banner(page).innerText());
-    ok(b.includes('Free trial ended. Pay by 2 Jan, 11:59 pm') && b.includes('ട്രയൽ കഴിഞ്ഞു. ജനുവരി 2, രാത്രി 11:59-ന് മുമ്പ് പണം അടയ്ക്കൂ'), `${tag} jan1 owner: banner words`);
+    ok(b.includes('Free trial ended. Pay by 2 Jan, 11:59 pm') && !b.includes('ട്രയൽ'), `${tag} jan1 owner: banner words, English only`);
     ok(await banner(page).getByRole('link', { name: /Pay/ }).count() === 1, `${tag} jan1 owner: banner has Pay`);
     await layout(page, `${tag} jan1 owner banner`);
     await shot(page, `${tag}-05-jan1-owner-banner`);
     ok(errors.length === 0, `${tag} jan1 errors: ${errors}`); await ctx.close(); }
 
   // 1 Jan, staff: "Please tell the owner" and OK, no Pay anywhere.
-  { const { ctx, page, errors } = await open({ size, large, staff: true, ent: S.jan1 });
+  { const { ctx, page, errors } = await open({ size, large, staff: true, ent: S.jan1, lang: 'ml' });
     await popup(page).waitFor();
     let t = norm(await popup(page).innerText());
     ok(t.includes('തുടർന്നും ഉപയോഗിക്കാൻ അതിനു മുമ്പ് ഉടമ പണം അടയ്ക്കണം.') && t.includes('ദയവായി ഉടമയോട് പറയൂ.') && !t.includes('₹'), `${tag} jan1 staff ml`);
@@ -204,7 +212,7 @@ for (const size of SIZES) for (const large of [false, true]) {
     await page.getByRole('button', { name: 'OK' }).click();
     await popup(page).waitFor({ state: 'detached' });
     const b = norm(await banner(page).innerText());
-    ok(b.includes('Please tell the owner') && b.includes('ഉടമയോട് പറയൂ') && await banner(page).getByRole('link', { name: /Pay/ }).count() === 0, `${tag} jan1 staff: banner without Pay`);
+    ok(b.includes('Please tell the owner') && !b.includes('ഉടമയോട് പറയൂ') && await banner(page).getByRole('link', { name: /Pay/ }).count() === 0, `${tag} jan1 staff: banner without Pay`);
     await layout(page, `${tag} jan1 staff banner`);
     await shot(page, `${tag}-08-jan1-staff-banner`);
     ok(errors.length === 0, `${tag} staff errors: ${errors}`); await ctx.close(); }
@@ -212,7 +220,7 @@ for (const size of SIZES) for (const large of [false, true]) {
   // 2 Jan, 23:58: last day, owner and staff (the longest text: must fit at 130% on a phone).
   for (const staff of [false, true]) {
     const who = staff ? 'staff' : 'owner';
-    const { ctx, page, errors } = await open({ size, large, staff, ent: S.jan2 });
+    const { ctx, page, errors } = await open({ size, large, staff, ent: S.jan2, lang: 'ml' });
     await popup(page).waitFor();
     let t = norm(await popup(page).innerText());
     ok(t.includes('പണം അടയ്ക്കാൻ ഇന്നാണ് അവസാന ദിവസം.') && t.includes('ഇന്ന് രാത്രി 11:59 വരെ ആപ്പ് ഉപയോഗിക്കാം.'), `${tag} jan2 ${who} ml`);
@@ -229,7 +237,7 @@ for (const size of SIZES) for (const large of [false, true]) {
     await page.keyboard.press('Escape');
     await popup(page).waitFor({ state: 'detached' });
     const b = norm(await banner(page).innerText());
-    ok(b.includes('Last day to pay: today until 11:59 pm') && b.includes('പണം അടയ്ക്കാൻ ഇന്ന് രാത്രി 11:59 വരെ മാത്രം'), `${tag} jan2 ${who}: banner`);
+    ok(b.includes('Last day to pay: today until 11:59 pm') && !b.includes('പണം'), `${tag} jan2 ${who}: banner in English after the switch`);
     await layout(page, `${tag} jan2 ${who} banner`);
     await shot(page, `${tag}-11-jan2-last-day-banner-${who}`);
     ok(errors.length === 0, `${tag} jan2 errors: ${errors}`); await ctx.close();
@@ -238,12 +246,12 @@ for (const size of SIZES) for (const large of [false, true]) {
   // 3 Jan: view only. No popup; banner with the reason and the next step.
   for (const staff of [false, true]) {
     const who = staff ? 'staff' : 'owner';
-    const { ctx, page, errors } = await open({ size, large, staff, ent: S.jan3 });
+    const { ctx, page, errors } = await open({ size, large, staff, ent: S.jan3, lang: staff ? 'ml' : undefined });
     await page.waitForTimeout(800);
     ok(await popup(page).count() === 0, `${tag} jan3 ${who}: no popup`);
     const b = norm(await banner(page).innerText());
-    ok(staff ? b.includes('View only: plan not paid. Please tell the owner') && b.includes('ഇപ്പോൾ കാണാൻ മാത്രം. പണം അടച്ചിട്ടില്ല. ഉടമയോട് പറയൂ') && await banner(page).getByRole('link').count() === 0
-      : b.includes('View only. Pay to add or change again') && b.includes('ഇപ്പോൾ കാണാൻ മാത്രം. തുടരാൻ പണം അടയ്ക്കൂ') && await banner(page).getByRole('link', { name: /Pay/ }).count() === 1, `${tag} jan3 ${who}: banner words`);
+    ok(staff ? !b.includes('View only') && b.includes('ഇപ്പോൾ കാണാൻ മാത്രം. പണം അടച്ചിട്ടില്ല. ഉടമയോട് പറയൂ') && await banner(page).getByRole('link').count() === 0
+      : b.includes('View only. Pay to add or change again') && !b.includes('ഇപ്പോൾ') && await banner(page).getByRole('link', { name: /Pay/ }).count() === 1, `${tag} jan3 ${who}: banner words`);
     await layout(page, `${tag} jan3 ${who}`);
     await shot(page, `${tag}-12-jan3-view-only-banner-${who}`);
     ok(errors.length === 0, `${tag} jan3 errors: ${errors}`); await ctx.close();
@@ -252,7 +260,7 @@ for (const size of SIZES) for (const large of [false, true]) {
   // View only: write buttons stay but grey; a tap opens "View only for now", never the form (fixes 15, 16).
   for (const staff of [false, true]) {
     const who = staff ? 'staff' : 'owner';
-    const { ctx, page, errors } = await open({ size, large, staff, ent: S.jan3 });
+    const { ctx, page, errors } = await open({ size, large, staff, ent: S.jan3, lang: 'ml' });
     ok(await page.evaluate(() => document.body.classList.contains('view-only')), `${tag} view only ${who}: grey write buttons`);
     const sheet = page.getByTestId('view-only-sheet');
     await page.locator('a.q.primary[data-write]').click();
@@ -286,6 +294,16 @@ for (const size of SIZES) for (const large of [false, true]) {
     ok(await page.getByRole('dialog').count() === 1, `${tag} view only ${who}: Add expense opens only the sheet`);
     await page.waitForTimeout(800);   // the sheet finishes sliding up
     await shot(page, `${tag}-21-view-only-expense-${who}`);
+    await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' }); await page.waitForTimeout(300);
+    // QA small point 3: Import, Add enquiry and Add staff open the same sheet, never their forms.
+    for (const [path, sel, what] of [['/members', 'a[aria-label="Import"]', 'Import'], ['/enquiries', 'button[aria-label="Add enquiry"]', 'Add enquiry'], ['/settings', 'button:has-text("Add staff")', 'Add staff']]) {
+      await page.goto(`${home}${path}`); await page.waitForTimeout(500);
+      const btn = page.locator(sel).first();
+      if (!(await btn.count())) continue;   // not shown to this role
+      await btn.click(); await sheet.waitFor();
+      ok(page.url().endsWith(path) && await page.getByRole('dialog').count() === 1, `${tag} view only ${who}: ${what} opens only the sheet`);
+      await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' }); await page.waitForTimeout(300);
+    }
     ok(errors.length === 0, `${tag} view only errors: ${errors}`); await ctx.close();
   }
 
@@ -294,11 +312,12 @@ for (const size of SIZES) for (const large of [false, true]) {
     ['paid', { status: 'paid', grants_access: true, paid_until: '2027-01-31T18:29:59Z', invoice: 'XSG/2026-27/0007' }]]) {
     for (const lang of ['ml', 'en']) {
       state.check = check;
-      const { ctx, page, errors } = await open({ size, large, ent: S.other, lang });
+      const { ctx, page, errors } = await open({ size, large, ent: S.jan1, lang });
       await page.goto(`${home}/billing?billing=sp9`);
       const box = page.getByTestId('return-state');
       await box.waitFor();
       await page.waitForTimeout(600);
+      ok(await popup(page).count() === 0, `${tag} return ${k} ${lang}: no popup over the message (QA 7)`);
       const t = norm(await box.innerText());
       if (k === 'not-confirmed') {
         ok(lang === 'en' ? t.includes('We have not received the payment yet.') && t.includes("don't pay again") : t.includes('പണം ഇതുവരെ കിട്ടിയിട്ടില്ല.'), `${tag} return ${k} ${lang}: words`);
@@ -349,12 +368,19 @@ for (const size of SIZES) for (const large of [false, true]) {
   // A paid plan that ended: its own price.
   { const { ctx, page, errors } = await open({ size, large, ent: S.plan1 });
     await popup(page).waitFor();
-    await page.getByRole('button', { name: 'English' }).click();
     const t = norm(await popup(page).innerText());
     ok(t.includes('Your plan has ended') && t.includes('Your Growth plan is ₹999 a month.'), `${tag} paid plan: popup words and its own price`);
     await bodyFits(page, `${tag} paid plan`);
     await layout(page, `${tag} paid plan popup`);
     await shot(page, `${tag}-13-paid-plan-ended-popup-en`);
+    // QA 12: the Malayalam popup for an ended paid plan, large text: the last line is not hidden behind the buttons.
+    await page.getByRole('button', { name: 'മലയാളം' }).click();
+    await bodyFits(page, `${tag} paid plan ml`);
+    const hid = await page.evaluate(() => { const ps = [...document.querySelectorAll('[data-testid="end-body"] p')], last = ps[ps.length - 1].getBoundingClientRect(),
+      acts = document.querySelector('.end-actions').getBoundingClientRect(); return last.bottom <= acts.top + 1; });
+    ok(hid, `${tag} paid plan ml: last line above the buttons (QA 12)`);
+    await layout(page, `${tag} paid plan popup ml`);
+    await shot(page, `${tag}-13b-paid-plan-ended-popup-ml`);
     ok(errors.length === 0, `${tag} plan errors: ${errors}`); await ctx.close(); }
 
   for (const [name, ent, n] of [['paid', S.paid, '14-after-payment'], ['other gym', S.other, '15-other-gym'], ['complimentary', S.pilot, '16-complimentary']]) {
@@ -365,6 +391,17 @@ for (const size of SIZES) for (const large of [false, true]) {
     ok(errors.length === 0, `${tag} ${name} errors: ${errors}`); await ctx.close();
   }
 }
+
+// QA 8: paid early for a smaller plan: the Subscription page names it, with its start date; every plan says its price.
+{ const ent = { ...S.paid, upcoming: { plan_id: 'starter', plan_name: 'Starter', cycle: 'monthly', starts_at: '2027-03-01T00:00:00+05:30' } };
+  const { ctx, page, errors } = await open({ size: ALL_SIZES[0], large: true, ent });
+  await page.goto(`${home}/billing`); await page.getByTestId('upcoming').waitFor();
+  ok(norm(await page.getByTestId('upcoming').innerText()).includes('Next: Starter · monthly, from 1 March 2027'), 'QA 8: upcoming Starter named on the Subscription page');
+  const labels = await page.locator('.plan-go').allInnerTexts();
+  ok(labels.every((l) => /₹/.test(l)) && !labels.some((l) => /period end|Switch/.test(l)), `QA 8, 9, small 2: every plan button has its price, none "switch at period end": ${labels.join(' | ')}`);
+  await layout(page, 'phone-large upcoming');
+  await shot(page, 'phone-large-26-upcoming-plan');
+  ok(errors.length === 0, `upcoming errors: ${errors}`); await ctx.close(); }
 
 // ---- behaviour checks (phone size) -------------------------------------------------------
 const phone = ALL_SIZES[0];
@@ -392,9 +429,42 @@ if (process.env.BEHAVIOUR !== '0') {
   await page.keyboard.press('Escape'); await page.locator('.sheet').waitFor({ state: 'detached' }); await page.waitForTimeout(300);
   state.quote = { ...state.quote, starts_at_payment: true, period_start: '2027-01-05T10:00:00+05:30', period_end: '2027-02-05T10:00:00+05:30' };
   await page.getByRole('button', { name: /Choose Growth/ }).click();
-  ok((await page.getByTestId('paid-period').innerText()).includes('When you pay'), 'pay page: "starts when you pay" when the period starts at payment');
+  { const p = norm(await page.getByTestId('paid-period').innerText());
+    ok(p.includes('Today, when you pay') && p.includes('5 February 2027'), `pay page: starts when you pay, with the real end date: ${p}`); }
   await page.waitForTimeout(900);
   await shot(page, 'phone-14-pay-sheet-starts-when-you-pay');
+  await page.keyboard.press('Escape'); await page.locator('.sheet').waitFor({ state: 'detached' }); await page.waitForTimeout(300);
+  // QA 10: paid after view-only (2 used days taken off) and with extra days: the real end date, never "1 month after you pay".
+  { const start = new Date(Date.now() - 2 * 86400_000), end = new Date(start.getTime() + 71 * 86400_000);
+    state.quote = { ...state.quote, starts_at_payment: true, period_start: start.toISOString(), period_end: end.toISOString(), carry_paise: 99800, bonus_days: 40 };
+    await page.reload(); await page.locator('.plan-go').first().waitFor();   // a fresh quote, not the one kept from before
+    await page.getByRole('button', { name: /Choose Growth/ }).click();
+    const p = norm(await page.getByTestId('paid-period').innerText());
+    const want = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'long', year: 'numeric' }).format(end);
+    ok(p.includes(want) && !/after you pay/.test(p), `QA 10: real end date ${want} shown: ${p}`);
+    ok(norm(await page.getByTestId('used-days').innerText()).includes('2 extra days you already used'), 'QA 10: says why it starts 2 days back');
+    await page.waitForTimeout(900);
+    await shot(page, 'phone-14b-pay-sheet-view-only-real-end');
+    await page.keyboard.press('Escape'); await page.locator('.sheet').waitFor({ state: 'detached' }); await page.waitForTimeout(300); }
+  // QA 13: credit line in Malayalam: no English, and the minus sign stays with its amount.
+  await page.evaluate(() => { localStorage.setItem('xs-lang', 'ml'); window.dispatchEvent(new CustomEvent('xs-lang-change')); });
+  await page.waitForTimeout(200);
+  state.quote = { ...state.quote, starts_at_payment: true, kind: 'upgrade', list_price_paise: 199900, credit_paise: 48338, amount_paise: 151562,
+    period_start: new Date().toISOString(), period_end: new Date(Date.now() + 31 * 86400_000).toISOString(), carry_paise: 0, bonus_days: 0 };
+  await page.reload(); await page.locator('.plan-go').first().waitFor();
+  await page.getByRole('button', { name: 'മലയാളം' }).first().click(); await page.waitForTimeout(200);   // the page's switch: the one setting
+  await page.locator('.plan-go').last().click();
+  await page.getByTestId('credit-amt').waitFor();
+  { const c = await page.getByTestId('credit-amt').evaluate((el) => { const r = document.createRange(); r.selectNodeContents(el);
+      return [el.textContent, new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size]; });
+    ok(c[0].startsWith('−₹483.38') && c[1] === 1, `QA 13: minus sign on the same line as ₹483.38 (${c})`);
+    const sheetText = norm(await page.locator('.pay-sheet').innerText());
+    ok(!/Credit for unused|GST\b/.test(sheetText), `QA 13: no English in the Malayalam credit line: ${sheetText}`); }
+  await page.waitForTimeout(900);
+  await layout(page, 'phone QA 13 credit ml');
+  await shot(page, 'phone-14c-pay-sheet-credit-ml');
+  await page.keyboard.press('Escape'); await page.locator('.sheet').waitFor({ state: 'detached' }); await page.waitForTimeout(300);
+  await page.evaluate(() => { localStorage.setItem('xs-lang', 'en'); window.dispatchEvent(new CustomEvent('xs-lang-change')); });
   state.quote = null;
   // The sheet springs closed, then removes its history entry; wait for both before pressing Back.
   await page.keyboard.press('Escape'); await page.locator('.sheet').waitFor({ state: 'detached' }); await page.waitForTimeout(300);

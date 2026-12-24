@@ -84,7 +84,7 @@ function StaffSection() {
     <section className="card flush">
       <div className="card-head" style={{ padding: '16px 16px 0' }}>
         <h2>Staff</h2>
-        {manage && <button className="btn small" onClick={() => setOpen('new')}><UserPlus size={16} /> Add staff</button>}
+        {manage && <button data-write className="btn small" onClick={() => setOpen('new')}><UserPlus size={16} /> Add staff</button>}
       </div>
       {staff.isPending ? <div style={{ padding: 16 }}><Loading rows={2} /></div> : staff.error ? <Notice tone="bad">{errorMessage(staff.error)}</Notice> : (
         <ul className="list">

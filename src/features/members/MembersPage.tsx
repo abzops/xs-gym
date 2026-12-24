@@ -65,7 +65,7 @@ export function MembersPage() {
     <div className="stack lg">
       <div className="page-head">
         <h1>Members</h1>
-        {can('members.export') && <Link className="btn" to={`${base}/members/import`} aria-label="Import">
+        {can('members.export') && <Link data-write className="btn" to={`${base}/members/import`} aria-label="Import">
           <Upload size={18} /> <span className="btn-text">Import</span>
         </Link>}
         {can('members.write') && (

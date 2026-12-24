@@ -33,9 +33,11 @@ const cases = [
   }],
   ['billing-growth', `${g}/billing`, 'growth', null, async (p) => {
     await p.getByText('Change or renew').waitFor();
-    return (await p.getByRole('button', { name: 'Pay for next period' }).count()) === 1
-      && (await p.getByRole('button', { name: 'Switch at period end' }).count()) === 1
-      && (await p.getByRole('button', { name: 'Upgrade to Pro' }).count()) === 1;
+    // 24 Dec: a smaller plan is paid ahead like any other (no "switch at period end"); every button has its price.
+    return (await p.getByRole('button', { name: /^Pay for next period · ₹999/ }).count()) === 1
+      && (await p.getByRole('button', { name: /^Choose Starter · ₹499/ }).count()) === 1
+      && (await p.getByRole('button', { name: /^Upgrade to Pro · ₹1,999/ }).count()) === 1
+      && (await p.getByRole('button', { name: /period end/ }).count()) === 0;
   }],
   ['analytics-starter', `${g}/analytics`, 'starter', null, async (p) => {
     await p.getByText('Net collected').first().waitFor();        // Daily report stays on every plan

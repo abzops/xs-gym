@@ -234,7 +234,7 @@ function DoneStep({ made, onGo }: { made: { plans: number; member: string; team:
       </div>
       <button type="button" className="btn primary block xl" onClick={() => onGo()}>Go to dashboard</button>
       {made.member && <button type="button" className="btn ghost block" onClick={() => onGo('/members')}>Sell {made.member.split(' ')[0]} a plan</button>}
-      {!made.member && <Link className="btn ghost block" to="#" onClick={(e) => { e.preventDefault(); onGo('/members/import'); }}>Import members from CSV</Link>}
+      {!made.member && <Link data-write className="btn ghost block" to="#" onClick={(e) => { e.preventDefault(); onGo('/members/import'); }}>Import members from CSV</Link>}
     </div>
   );
 }

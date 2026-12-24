@@ -49,7 +49,7 @@ export function popupWords(n: EndNotice, isOwner: boolean, price: NoticePrice): 
     ? <> Your {price.plan} plan is <b>{price.amount}</b> {price.yearly ? 'a year' : 'a month'}.</>
     : <> From <b>{price.amount}</b> {price.yearly ? 'a year' : 'a month'}.</>;
   const priceMl = !price ? '' : price.plan
-    ? <> നിങ്ങളുടെ {price.plan} പ്ലാൻ: {price.yearly ? 'വർഷം' : 'മാസം'} <b>{price.amount}</b>.</>
+    ? <> {price.plan} പ്ലാൻ: {price.yearly ? 'വർഷം' : 'മാസം'} <b>{price.amount}</b>.</>
     : <> {price.yearly ? 'വർഷം' : 'മാസം'} <b>{price.amount}</b> മുതൽ.</>;
   return {
     en: {
@@ -65,7 +65,7 @@ export function popupWords(n: EndNotice, isOwner: boolean, price: NoticePrice): 
       secondary: isOwner ? 'Later' : undefined,
     },
     ml: {
-      title: trial(n) ? 'ഫ്രീ ട്രയൽ കഴിഞ്ഞു' : 'നിങ്ങളുടെ പ്ലാൻ കഴിഞ്ഞു',
+      title: trial(n) ? 'ഫ്രീ ട്രയൽ കഴിഞ്ഞു' : 'പ്ലാൻ കഴിഞ്ഞു',
       lines: [
         last ? <><b>പണം അടയ്ക്കാൻ ഇന്നാണ് അവസാന ദിവസം.</b> ഇന്ന് {timeMl(n.pay_by)} വരെ ആപ്പ് ഉപയോഗിക്കാം.</>
           : <><b>{dateTimeMl(n.pay_by)}</b> വരെ ആപ്പ് പഴയതുപോലെ ഉപയോഗിക്കാം.</>,
