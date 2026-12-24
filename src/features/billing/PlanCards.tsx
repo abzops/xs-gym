@@ -5,7 +5,7 @@ import { Check, Minus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Segmented } from '../../components/ui';
 import { formatINR } from '../../lib/money';
-import { yearlySaving, type Cycle, type Feature, type Pricing, type PublicPlan } from '../../lib/billingApi';
+import { NOT_OFFERED_YET, yearlySaving, type Cycle, type Feature, type Pricing, type PublicPlan } from '../../lib/billingApi';
 import type { Lang } from '../../lib/lang';
 import { subWords } from './subscriptionWords';
 
@@ -35,7 +35,9 @@ export function planLines(plan: PublicPlan, features: Feature[], plans: PublicPl
   const lower = [...plans].filter((p) => p.rank < plan.rank).sort((a, b) => b.rank - a.rank)[0];
   const inPlan = (p: PublicPlan, f: Feature) => !(f.gated || f.key === 'priority_support') || p.features[f.key as keyof PublicPlan['features']] !== false;
   if (lower) lines.push({ text: w.everythingIn(lower.name), on: true, head: true });
+  const head = lines.length - 1;
   for (const f of features) {
+    if (NOT_OFFERED_YET.has(f.key)) continue;
     const text = label(f);
     if (!text) continue;   // no Malayalam name yet: left out rather than shown in English
     if (!f.available) {
@@ -44,6 +46,8 @@ export function planLines(plan: PublicPlan, features: Feature[], plans: PublicPl
     }
     if (inPlan(plan, f) && (!lower || !inPlan(lower, f))) lines.push({ text, on: true });
   }
+  // Nothing ready to add: "Everything in Growth", without "plus".
+  if (lower && !lines.slice(head + 1).some((l) => l.on)) lines[head].text = lines[head].text.replace(/,\s*(plus|കൂടാതെ):$/, '');
   return lines;
 }
 
@@ -65,7 +69,7 @@ export function PlanCards({ pricing, cycle, current, featured = 'growth', action
             <div className="plan-top">
               <h3>{p.name}</h3>
               {current === p.id ? <span className="badge ok">{w.yourPlan}</span>
-                : p.id === featured ? <span className="badge neutral">{w.mostPopular}</span> : null}
+                : p.id === featured ? <span className="badge neutral">{w.recommended}</span> : null}
             </div>
             {w.tagline(p.id, p.tagline) && <p className="tagline">{w.tagline(p.id, p.tagline)}</p>}
             <div className="plan-price" aria-live="polite">
@@ -106,7 +110,7 @@ export function CompareTable({ pricing }: { pricing: Pricing }) {
           <tr><td>Active members</td>{plans.map((p) => <td key={p.id}>{p.member_limit === null ? 'Unlimited' : p.member_limit.toLocaleString('en-IN')}</td>)}</tr>
           <tr><td>Staff logins (besides the owner)</td>{plans.map((p) => <td key={p.id}>{p.staff_limit === null ? 'Unlimited' : p.staff_limit}</td>)}</tr>
           <tr><td>Locations</td>{plans.map((p) => <td key={p.id}>{p.branch_limit}</td>)}</tr>
-          {pricing.features.map((f) => (
+          {pricing.features.filter((f) => !NOT_OFFERED_YET.has(f.key)).map((f) => (
             <tr key={f.key}>
               <td>{f.label}{!f.available && <div className="soon">Coming soon — not part of any plan yet</div>}</td>
               {plans.map((p) => <td key={p.id}>{f.available ? cell(!(f.gated || f.key === 'priority_support') || p.features[f.key as keyof PublicPlan['features']] !== false) : '—'}</td>)}

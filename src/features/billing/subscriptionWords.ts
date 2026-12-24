@@ -11,14 +11,14 @@ const en = {
   yearlySave: (pct: number) => `Yearly · save ${pct}%`,
   perMonth: '/ month', perYear: '/ year', notSold: 'not sold this way',
   aMonth: (amount: string) => `${amount} a month`, save: (amount: string) => `Save ${amount}`,
-  yourPlan: 'Your plan', mostPopular: 'Most popular', provisionalPrice: 'Provisional price',
+  yourPlan: 'Your plan', recommended: 'Recommended', provisionalPrice: 'Provisional price',
   included: 'Included', notYet: 'Not yet available',
   upTo: (n: string, what: 'members') => `Up to ${n} active ${what}`, unlimitedMembers: 'Unlimited active members',
   staff: (n: number) => `${n} staff login${n === 1 ? '' : 's'} + owner`, unlimitedStaff: 'Unlimited staff logins',
   everythingIn: (plan: string) => `Everything in ${plan}, plus:`, comingSoon: (label: string) => `${label} (coming soon)`,
   notSoldBtn: (yearly: boolean) => `Not sold ${yearly ? 'yearly' : 'monthly'}`,
   feature: (_key: string, label: string): string | null => label,
-  tagline: (_id: string, tagline: string | null): string | null => tagline,
+  tagline: (id: string, tagline: string | null): string | null => (id === 'pro' ? 'No member limit and more staff' : tagline),   // see NOT_OFFERED_YET
   taxRegisteredIncl: (rate: number) => `Prices include GST (${rate}%). A GST invoice is issued for every payment.`,
   taxRegisteredAdd: (rate: number) => `GST (${rate}%) is added at checkout. A GST invoice is issued for every payment.`,
   taxNot: 'GST is not charged. A payment receipt is issued for every payment.',
@@ -103,7 +103,7 @@ const ML_FEATURES: Record<string, string> = {
 const ML_TAGLINES: Record<string, string> = {
   starter: 'ഒരു ജിമ്മിന്റെ ഫ്രണ്ട് ഡെസ്കിന് വേണ്ടതെല്ലാം',
   growth: 'വളരുന്ന ജിമ്മിന് കണക്കുകൾ, അന്വേഷണങ്ങൾ, XS AI',
-  pro: 'അംഗങ്ങൾക്ക് പരിധിയില്ല, കൂടുതൽ സ്റ്റാഫ്, ആദ്യം മറുപടി',
+  pro: 'അംഗങ്ങൾക്ക് പരിധിയില്ല, കൂടുതൽ സ്റ്റാഫ്',
 };
 const mlNotice = (trial: boolean) => (trial ? 'ഫ്രീ ട്രയൽ' : 'പ്ലാൻ');
 
@@ -112,7 +112,7 @@ const ml: SubWords = {
   yearlySave: (pct) => `വർഷം · ${pct}% ലാഭം`,
   perMonth: '/ മാസം', perYear: '/ വർഷം', notSold: 'ഇങ്ങനെ ലഭ്യമല്ല',
   aMonth: (amount) => `മാസം ${amount}`, save: (amount) => `${amount} ലാഭം`,
-  yourPlan: 'നിങ്ങളുടെ പ്ലാൻ', mostPopular: 'കൂടുതൽ പേർ എടുക്കുന്നത്', provisionalPrice: 'വില ഉറപ്പായിട്ടില്ല',
+  yourPlan: 'നിങ്ങളുടെ പ്ലാൻ', recommended: 'ഞങ്ങളുടെ ശുപാർശ', provisionalPrice: 'വില ഉറപ്പായിട്ടില്ല',
   included: 'ഉണ്ട്', notYet: 'ഇപ്പോൾ ഇല്ല',
   upTo: (n) => `${n} സജീവ അംഗങ്ങൾ വരെ`, unlimitedMembers: 'സജീവ അംഗങ്ങൾക്ക് പരിധിയില്ല',
   staff: (n) => `${n} സ്റ്റാഫ് ലോഗിൻ + ഉടമ`, unlimitedStaff: 'സ്റ്റാഫ് ലോഗിന് പരിധിയില്ല',
