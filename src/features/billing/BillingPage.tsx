@@ -11,7 +11,7 @@ import { Field, Loading, Notice, Sheet, useToast } from '../../components/ui';
 import {
   cancelPlanChange, cancelSubscription, checkSubscriptionPayment, isComplimentary, loadBillingProfile, loadInvoices, loadPricing,
   loadSubscriptionPayments, quoteCheckout, resumeSubscription, saveBillingProfile, startCheckout,
-  STATE_LABEL, STATE_TONE, type BillingProfile, type Cycle, type PublicPlan, type SaasPayment,
+  STATE_TONE, type BillingProfile, type Cycle, type PublicPlan, type SaasPayment,
 } from '../../lib/billingApi';
 import { csvAmount, downloadCSV } from '../../lib/csv';
 import { formatDate } from '../../lib/dates';
@@ -27,13 +27,11 @@ import { dateTimeEn, dateTimeMl } from '../../components/end-notice/endDates';
 import { useLang, type Lang } from '../../lib/lang';
 import { billingWords, type BillingWords } from './billingWords';
 import { periodDay, periodEnd, periodStart } from './periodDates';
+import { subWords, type SubWords } from './subscriptionWords';
 
-const day = (iso: string | null | undefined) => (iso && iso !== 'infinity' ? formatDate(iso.slice(0, 10)) : '');
+const dayIn = (lang: Lang) => (iso: string | null | undefined) => (iso && iso !== 'infinity' ? (lang === 'ml' ? periodDay(iso, 'start', lang) : formatDate(iso.slice(0, 10))) : '');
 
-const PAY_STATUS: Record<SaasPayment['status'], { label: string; tone: string }> = {
-  paid: { label: 'Paid', tone: 'ok' }, created: { label: 'Not finished', tone: 'warn' },
-  expired: { label: 'Link expired', tone: 'neutral' }, cancelled: { label: 'Cancelled', tone: 'neutral' }, failed: { label: 'Failed', tone: 'bad' },
-};
+const PAY_TONE: Record<SaasPayment['status'], string> = { paid: 'ok', created: 'warn', expired: 'neutral', cancelled: 'neutral', failed: 'bad' };
 
 export function BillingPage() {
   const { gym, can, entitlements: ent, canWrite } = useGym();
@@ -47,6 +45,8 @@ export function BillingPage() {
   const [cancelling, setCancelling] = useState(false);
   const [lang, setLang] = useLang();
   const w = billingWords(lang);
+  const sw = subWords(lang);
+  const day = dayIn(lang);
 
   const pricing = useQuery({ queryKey: ['public-pricing'], queryFn: loadPricing, staleTime: 5 * 60_000 });
   const payments = useQuery({ queryKey: ['saas-payments', gym.id], queryFn: () => loadSubscriptionPayments(gym.id), enabled: owner });
@@ -78,17 +78,17 @@ export function BillingPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [returned, owner]);
 
-  const resume = useMutation({ mutationFn: () => resumeSubscription(gym.id), onSuccess: async () => { await refresh(); toast('Subscription resumed'); } });
-  const undoChange = useMutation({ mutationFn: () => cancelPlanChange(gym.id), onSuccess: async () => { await refresh(); toast('Scheduled change removed'); } });
+  const resume = useMutation({ mutationFn: () => resumeSubscription(gym.id), onSuccess: async () => { await refresh(); toast(sw.toastResumed); } });
+  const undoChange = useMutation({ mutationFn: () => cancelPlanChange(gym.id), onSuccess: async () => { await refresh(); toast(sw.toastUndo); } });
 
-  if (!ent) return <Notice tone="warn">Subscription details are not available yet.</Notice>;
+  if (!ent) return <Notice tone="warn">{sw.notAvailable}</Notice>;
   const currentPlan = pricing.data?.plans.find((p) => p.id === ent.plan_id);
   const rankOf = (id: string | null | undefined) => pricing.data?.plans.find((p) => p.id === id)?.rank ?? (id === 'launch' ? 2 : id === 'pilot' ? 4 : 0);
   const paidPeriod = !!ent.current_period_end && ['ACTIVE', 'PAST_DUE', 'GRACE_PERIOD'].includes(ent.effective_state) && !isComplimentary(ent);
   const actionFor = (p: PublicPlan) => {
     const price = cycle === 'monthly' ? p.monthly_paise : p.annual_paise;
     if (!owner) return null;
-    if (!price) return <button className="btn block" disabled>Not sold {cycle === 'monthly' ? 'monthly' : 'yearly'}</button>;
+    if (!price) return <button className="btn block" disabled>{sw.notSoldBtn(cycle !== 'monthly')}</button>;
     // Every plan can be paid now (QA 8, 9, small 2): a smaller plan or cycle is added after the paid time.
     let label = w.choose(p.name, formatINR(price));
     if (paidPeriod && ent.plan_id === p.id && ent.billing_cycle === cycle) label = w.payNext(formatINR(price));
@@ -104,13 +104,13 @@ export function BillingPage() {
   const staffPct = ent.limits.staff ? Math.min(100, Math.round((ent.usage.staff / ent.limits.staff) * 100)) : 0;
 
   const plans = owner && (
-        <section className="stack" aria-label="Plans">
+        <section className="stack" aria-label={sw.plansLabel}>
           <div className="card-head"><h2>{paidPeriod && !ended ? w.changeOrRenew : w.choosePlan}</h2></div>
           {pricing.isPending ? <Loading rows={4} /> : pricing.error ? <Notice tone="bad">{errorMessage(pricing.error)}</Notice> : (
             <>
-              <CycleSwitch cycle={cycle} onChange={setCycle} pricing={pricing.data} />
-              <PlanCards pricing={pricing.data} cycle={cycle} current={currentPlan && paidPeriod ? ent.plan_id : null} action={actionFor} compact={!!notice} />
-              <p className="terms">{taxLine(pricing.data.terms)} Nothing renews by itself: each payment buys one period, and we remind you before it ends.</p>
+              <CycleSwitch cycle={cycle} onChange={setCycle} pricing={pricing.data} lang={lang} />
+              <PlanCards pricing={pricing.data} cycle={cycle} current={currentPlan && paidPeriod ? ent.plan_id : null} action={actionFor} compact={!!notice} lang={lang} />
+              <p className="terms">{taxLine(pricing.data.terms, lang)} {sw.noRenewLong}</p>
             </>
           )}
         </section>
@@ -126,25 +126,25 @@ export function BillingPage() {
         onCheck={() => check.mutate(returned)} />}
 
       {ended ? (
-        <section className="sub-hero ended" aria-label="Current subscription" data-testid="sub-card">
+        <section className="sub-hero ended" aria-label={sw.currentSub} data-testid="sub-card">
           <h2>{notice!.stage === 'view_only' ? w.cardViewOnly : w.cardEnded(notice!.kind === 'trial')}</h2>
           <p className="ended-text">{notice!.stage === 'view_only' ? w.cardViewOnlyText : w.cardEndedText(byText)}</p>
         </section>
       ) : (
-      <section className="sub-hero" aria-label="Current subscription" data-testid="sub-card">
-        <span className="eyebrow">XS Gym plan</span>
+      <section className="sub-hero" aria-label={sw.currentSub} data-testid="sub-card">
+        <span className="eyebrow">{sw.eyebrow}</span>
         <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          <h2>{ent.plan_name ?? 'XS Gym'}{ent.billing_cycle && paidPeriod ? <small style={{ fontWeight: 500, fontSize: '1rem' }}> · {ent.billing_cycle === 'annual' ? 'yearly' : 'monthly'}</small> : null}</h2>
-          <span className={`badge ${isComplimentary(ent) ? 'ok' : STATE_TONE[ent.effective_state]}`}>{isComplimentary(ent) ? 'Complimentary' : STATE_LABEL[ent.effective_state]}</span>
+          <h2>{ent.plan_name ?? 'XS Gym'}{ent.billing_cycle && paidPeriod ? <small style={{ fontWeight: 500, fontSize: '1rem' }}> · {ent.billing_cycle === 'annual' ? sw.yearly : sw.monthly}</small> : null}</h2>
+          <span className={`badge ${isComplimentary(ent) ? 'ok' : STATE_TONE[ent.effective_state]}`}>{isComplimentary(ent) ? sw.complimentary : sw.state[ent.effective_state]}</span>
         </div>
-        <span className="when">{statusLine(ent)}</span>
+        <span className="when">{statusLine(ent, lang)}</span>
         {ent.upcoming && <span className="when upcoming" data-testid="upcoming">{w.upcoming(ent.upcoming.plan_name, ent.upcoming.cycle === 'annual' ? w.yearly : w.monthly, periodStart(ent.upcoming.starts_at, lang))}</span>}
-        {ent.provisional && ent.effective_state !== 'TRIALING' && <span className="provisional-pill">Provisional plan terms</span>}
+        {ent.provisional && ent.effective_state !== 'TRIALING' && <span className="provisional-pill">{sw.provisionalTerms}</span>}
       </section>
       )}
 
       {owner && receiptFor && receiptFor === returned && result?.status === 'paid' && (
-        <Sheet title={w.paidTitle} onClose={dismissReceipt}>
+        <Sheet title={w.paidTitle} onClose={dismissReceipt} closeLabel={sw.close}>
           <div className="stack lg gym-receipt">
             <CircleCheck size={52} strokeWidth={1.7} aria-hidden />
             <div role="status">
@@ -152,7 +152,7 @@ export function BillingPage() {
               <p className="muted">{gym.name}</p>
             </div>
             <div className="profile-plan">
-              <strong>XS Gym{ent?.plan_name ? ' ' + ent.plan_name : ''}{receipt ? (receipt.months >= 12 ? ' · Yearly' : ' · Monthly') : ''}</strong>
+              <strong>XS Gym{ent?.plan_name ? ' ' + ent.plan_name : ''}{receipt ? ` · ${sw.receiptCycle(receipt.months >= 12)}` : ''}</strong>
               {result.paid_until && <p>{w.worksUntil(periodEnd(result.paid_until, receipt?.period_start, lang))}</p>}
               {result.invoice && <p>{w.receiptNo} {result.invoice}</p>}
               {receipt?.mode === 'test' && <small>{w.testPayment}</small>}
@@ -163,38 +163,38 @@ export function BillingPage() {
       )}
       {!canWrite && !notice && (
         <Notice tone="warn">
-          Changes are paused, but nothing is deleted. {owner ? 'Choose a plan below to continue.' : 'Ask the gym owner to renew.'}
+          {sw.paused} {owner ? sw.pausedOwner : sw.pausedStaff}
         </Notice>
       )}
 
 {notice && plans}
       <section className="card stack">
-        <h2>Usage</h2>
+        <h2>{sw.usage}</h2>
         <div className="meters">
           <div className={`meter ${membersPct >= 100 ? 'full' : membersPct >= 85 ? 'near' : ''}`}>
-            <div className="label"><span>Active members</span><b>{ent.usage.members.toLocaleString('en-IN')}{ent.limits.members ? ` of ${ent.limits.members.toLocaleString('en-IN')}` : ' · no limit'}</b></div>
+            <div className="label"><span>{sw.activeMembers}</span><b>{ent.usage.members.toLocaleString('en-IN')}{ent.limits.members ? sw.of(ent.limits.members.toLocaleString('en-IN')) : sw.noLimit}</b></div>
             <div className="bar" aria-hidden><span style={{ width: `${ent.limits.members ? membersPct : 6}%` }} /></div>
           </div>
           <div className={`meter ${staffPct >= 100 ? 'full' : staffPct >= 85 ? 'near' : ''}`}>
-            <div className="label"><span>Staff logins</span><b>{ent.usage.staff}{ent.limits.staff !== null ? ` of ${ent.limits.staff}` : ' · no limit'}</b></div>
+            <div className="label"><span>{sw.staffLogins}</span><b>{ent.usage.staff}{ent.limits.staff !== null ? sw.of(String(ent.limits.staff)) : sw.noLimit}</b></div>
             <div className="bar" aria-hidden><span style={{ width: `${ent.limits.staff ? staffPct : 6}%` }} /></div>
           </div>
         </div>
         {ent.pending_plan_id && (
           <Notice tone="info">
-            <CalendarClock size={15} /> Moving to <b>{pricing.data?.plans.find((p) => p.id === ent.pending_plan_id)?.name ?? ent.pending_plan_id}</b>
-            {ent.pending_cycle ? ` (${ent.pending_cycle === 'annual' ? 'yearly' : 'monthly'})` : ''} when this period ends on {day(ent.current_period_end)}.{' '}
-            {owner && <button className="btn small" onClick={() => undoChange.mutate()} disabled={undoChange.isPending}>Keep current plan</button>}
+            <CalendarClock size={15} /> {sw.moving(pricing.data?.plans.find((p) => p.id === ent.pending_plan_id)?.name ?? ent.pending_plan_id ?? '',
+              ent.pending_cycle ? ` (${ent.pending_cycle === 'annual' ? sw.yearly : sw.monthly})` : '', day(ent.current_period_end))}{' '}
+            {owner && <button className="btn small" onClick={() => undoChange.mutate()} disabled={undoChange.isPending}>{sw.keepCurrent}</button>}
           </Notice>
         )}
       </section>
 
 {!notice && plans}
-      {owner && <BillingDetails />}
+      {owner && <BillingDetails sw={sw} />}
 
       {owner && (
         <section className="card flush">
-          <div className="card-head" style={{ padding: '16px 16px 0' }}><h2>Invoices and payments</h2></div>
+          <div className="card-head" style={{ padding: '16px 16px 0' }}><h2>{sw.invoicesTitle}</h2></div>
           {invoices.isPending || payments.isPending ? <div style={{ padding: 16 }}><Loading rows={2} /></div> : (
             <ul className="list">
               {(invoices.data ?? []).map((i) => (
@@ -203,11 +203,11 @@ export function BillingPage() {
                     <FileText size={20} />
                     <span className="main-col">
                       <span className="title">{i.number}</span>
-                      <span className="meta">{day(i.issued_at)} · {i.doc_type === 'tax_invoice' ? 'Tax invoice' : 'Receipt'}{i.mode === 'test' ? ' · Test' : ''}</span>
+                      <span className="meta">{day(i.issued_at)} · {i.doc_type === 'tax_invoice' ? sw.taxInvoice : sw.receipt}{i.mode === 'test' ? ` · ${sw.test}` : ''}</span>
                     </span>
                     <span className="end-col">
                       <span className="num" style={{ fontWeight: 600 }}>{formatINR(i.total_paise)}</span>
-                      {i.status !== 'paid' && <span className="badge warn">{i.status === 'refunded' ? 'Refunded' : 'Part refunded'}</span>}
+                      {i.status !== 'paid' && <span className="badge warn">{i.status === 'refunded' ? sw.refunded : sw.partRefunded}</span>}
                     </span>
                   </Link>
                 </li>
@@ -217,44 +217,45 @@ export function BillingPage() {
                   <div className="item">
                     <CreditCard size={20} />
                     <span className="main-col">
-                      <span className="title">{formatINR(p.amount_paise)} · {p.months >= 12 ? '12 months' : `${p.months} month`}</span>
+                      <span className="title">{formatINR(p.amount_paise)} · {sw.months(p.months)}</span>
                       <span className="meta">{day(p.created_at)}{p.failure_reason ? ` · ${p.failure_reason}` : ''}</span>
                     </span>
-                    <span className="end-col"><span className={`badge ${PAY_STATUS[p.status].tone}`}>{PAY_STATUS[p.status].label}</span></span>
+                    <span className="end-col"><span className={`badge ${PAY_TONE[p.status]}`}>{sw.pay[p.status]}</span></span>
                   </div>
                 </li>
               ))}
-              {!invoices.data?.length && !payments.data?.length && <li><div className="item"><span className="main-col"><span className="meta">No payments yet.</span></span></div></li>}
+              {!invoices.data?.length && !payments.data?.length && <li><div className="item"><span className="main-col"><span className="meta">{sw.noPayments}</span></span></div></li>}
             </ul>
           )}
         </section>
       )}
 
-      {owner && !canWrite && <ExportCard />}
+      {owner && !canWrite && <ExportCard sw={sw} />}
 
       {owner && (
         <section className="card stack">
-          <h2>Cancel or resume</h2>
+          <h2>{sw.cancelTitle}</h2>
           {ent.effective_state === 'CANCELED' ? (
             <>
-              <p className="terms">Cancelled. You keep full access until {day(ent.cancel_effective_at)}.</p>
-              <div className="row"><button className="btn primary" onClick={() => resume.mutate()} disabled={resume.isPending}>Resume subscription</button></div>
+              <p className="terms">{sw.cancelledKeep(day(ent.cancel_effective_at))}</p>
+              <div className="row"><button className="btn primary" onClick={() => resume.mutate()} disabled={resume.isPending}>{sw.resume}</button></div>
               {resume.error && <Notice tone="bad">{errorMessage(resume.error)}</Notice>}
             </>
           ) : ['TRIALING', 'ACTIVE', 'PAST_DUE', 'GRACE_PERIOD'].includes(ent.effective_state) && !isComplimentary(ent) ? (
             <>
-              <p className="terms">Nothing is charged automatically, so there is nothing to stop. Cancelling stops reminders and ends access when the {ent.effective_state === 'TRIALING' ? 'trial' : 'paid period'} ends. Your data stays readable.</p>
-              <div className="row"><button className="btn danger" onClick={() => setCancelling(true)}>Cancel subscription</button></div>
+              <p className="terms">{sw.cancelText(ent.effective_state === 'TRIALING')}</p>
+              <div className="row"><button className="btn danger" onClick={() => setCancelling(true)}>{sw.cancelBtn}</button></div>
             </>
-          ) : <p className="terms">There is nothing to cancel.</p>}
-          {pricing.data && <p className="terms"><ShieldCheck size={14} /> {pricing.data.terms.payment_terms} Questions: <a href={`mailto:${pricing.data.terms.support_email}`}>{pricing.data.terms.support_email}</a></p>}
+          ) : <p className="terms">{sw.nothingToCancel}</p>}
+          {/* Payment terms are legal text from the server: English until the lawyer gives a Malayalam version. */}
+          {pricing.data && <p className="terms"><ShieldCheck size={14} /> <span lang="en">{pricing.data.terms.payment_terms}</span> {sw.questions} <a href={`mailto:${pricing.data.terms.support_email}`}>{pricing.data.terms.support_email}</a></p>}
         </section>
       )}
 
-      {!owner && <p className="terms">Only the gym owner can change or pay for the subscription.</p>}
+      {!owner && <p className="terms">{sw.ownerOnly}</p>}
 
       {choice && <CheckoutSheet lang={lang} plan={choice} cycle={cycle} onClose={() => setChoice(null)} />}
-      {cancelling && <CancelSheet onClose={() => setCancelling(false)} onDone={async () => { setCancelling(false); await refresh(); toast('Subscription cancelled'); }} />}
+      {cancelling && <CancelSheet sw={sw} onClose={() => setCancelling(false)} onDone={async () => { setCancelling(false); await refresh(); toast(sw.toastCancelled); }} />}
     </div>
   );
 }
@@ -307,10 +308,10 @@ function CheckoutSheet({ lang, plan, cycle, onClose }: { lang: Lang; plan: Publi
   // Starts when the customer pays: today, or (view only already) 2 days before, for the 2 extra days used.
   const usedDays = q?.starts_at_payment ? Math.round((Date.now() - Date.parse(q.period_start)) / 86_400_000) : 0;
   return (
-    <Sheet title={`${plan.name} · ${w.month(cycle === 'annual' ? 12 : 1)}`} onClose={onClose}>
+    <Sheet title={`${plan.name} · ${w.month(cycle === 'annual' ? 12 : 1)}`} onClose={onClose} closeLabel={subWords(lang).close}>
       {quote.isPending ? <Loading rows={3} /> : quote.error ? <Notice tone="bad">{errorMessage(quote.error)}</Notice> : q && (
         <div className="stack pay-sheet" lang={lang}>
-          {q.provisional && <Notice tone="warn">Provisional price. Online payment opens once Xelorsoft confirms prices; until then only test payments work.</Notice>}
+          {q.provisional && <Notice tone="warn">{subWords(lang).provisionalQuote}</Notice>}
           {(q.credit_paise > 0 || q.amount_paise !== q.list_price_paise) && (
             <div className="quote">
               <div className="line"><span>{plan.name}, {w.month(q.months)}</span><span className="amt">{formatINR(q.list_price_paise)}</span></div>
@@ -342,23 +343,23 @@ function CheckoutSheet({ lang, plan, cycle, onClose }: { lang: Lang; plan: Publi
   );
 }
 
-function CancelSheet({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+function CancelSheet({ sw, onClose, onDone }: { sw: SubWords; onClose: () => void; onDone: () => void }) {
   const { gym } = useGym();
   const [reason, setReason] = useState('');
   const cancel = useMutation({ mutationFn: () => cancelSubscription(gym.id, reason), onSuccess: onDone });
   return (
-    <Sheet title="Cancel subscription" onClose={onClose}>
+    <Sheet title={sw.cancelBtn} onClose={onClose} closeLabel={sw.close}>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); cancel.mutate(); }}>
-        <p className="terms">You keep everything until the current period ends. After that the gym is read-only; nothing is deleted, and paying again unlocks it.</p>
-        <Field label="Why are you leaving? (optional)"><textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></Field>
+        <p className="terms">{sw.cancelSheetText}</p>
+        <Field label={sw.whyLeaving}><textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></Field>
         {cancel.error && <Notice tone="bad">{errorMessage(cancel.error)}</Notice>}
-        <button className="btn danger block" disabled={cancel.isPending}>Cancel subscription</button>
+        <button className="btn danger block" disabled={cancel.isPending}>{sw.cancelBtn}</button>
       </form>
     </Sheet>
   );
 }
 
-function BillingDetails() {
+function BillingDetails({ sw }: { sw: SubWords }) {
   const { gym } = useGym();
   const qc = useQueryClient();
   const toast = useToast();
@@ -371,31 +372,31 @@ function BillingDetails() {
   }, [profile.data, form, gym.name, gym.address]);
   const save = useMutation({
     mutationFn: () => saveBillingProfile(gym.id, form!),
-    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['saas-profile', gym.id] }); toast('Billing details saved'); },
+    onSuccess: async () => { await qc.invalidateQueries({ queryKey: ['saas-profile', gym.id] }); toast(sw.toastSaved); },
   });
   if (!form) return null;
   const set = (k: keyof BillingProfile) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
   return (
     <form className="card stack" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-      <h2>Billing details</h2>
-      <p className="terms">Printed on your invoices. Add a GSTIN if your business is GST-registered.</p>
+      <h2>{sw.detailsTitle}</h2>
+      <p className="terms">{sw.detailsText}</p>
       <div className="grid-2">
-        <Field label="Business name"><input className="input" value={form.legal_name ?? ''} onChange={set('legal_name')} /></Field>
-        <Field label="GSTIN (optional)"><input className="input" value={form.gstin ?? ''} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} maxLength={15} placeholder="32ABCDE1234F1Z5" /></Field>
+        <Field label={sw.businessName}><input className="input" value={form.legal_name ?? ''} onChange={set('legal_name')} /></Field>
+        <Field label={sw.gstin}><input className="input" value={form.gstin ?? ''} onChange={(e) => setForm({ ...form, gstin: e.target.value.toUpperCase() })} maxLength={15} placeholder="32ABCDE1234F1Z5" /></Field>
       </div>
-      <Field label="Address"><textarea className="input" rows={2} value={form.address ?? ''} onChange={set('address')} /></Field>
+      <Field label={sw.address}><textarea className="input" rows={2} value={form.address ?? ''} onChange={set('address')} /></Field>
       <div className="grid-2">
-        <Field label="State code" hint="Kerala is 32"><input className="input" inputMode="numeric" maxLength={2} value={form.state_code ?? ''} onChange={(e) => setForm({ ...form, state_code: e.target.value.replace(/\D/g, '') })} /></Field>
-        <Field label="Billing email (optional)"><input className="input" type="email" value={form.billing_email ?? ''} onChange={set('billing_email')} /></Field>
+        <Field label={sw.stateCode} hint={sw.keralaIs}><input className="input" inputMode="numeric" maxLength={2} value={form.state_code ?? ''} onChange={(e) => setForm({ ...form, state_code: e.target.value.replace(/\D/g, '') })} /></Field>
+        <Field label={sw.billingEmail}><input className="input" type="email" value={form.billing_email ?? ''} onChange={set('billing_email')} /></Field>
       </div>
       {save.error && <Notice tone="bad">{errorMessage(save.error)}</Notice>}
-      <div className="row end"><button className="btn" disabled={save.isPending}>Save details</button></div>
+      <div className="row end"><button className="btn" disabled={save.isPending}>{sw.saveDetails}</button></div>
     </form>
   );
 }
 
 /** When writes are paused the data still belongs to the gym: export it any time. */
-function ExportCard() {
+function ExportCard({ sw }: { sw: SubWords }) {
   const { gym } = useGym();
   const [busy, setBusy] = useState(false);
   async function run() {
@@ -416,9 +417,9 @@ function ExportCard() {
   }
   return (
     <section className="card stack">
-      <h2>Your data</h2>
-      <p className="terms">Download your members and payments at any time, whatever the subscription status.</p>
-      <div className="row"><button className="btn" onClick={run} disabled={busy}><Download size={16} /> {busy ? 'Preparing…' : 'Download CSV'}</button></div>
+      <h2>{sw.dataTitle}</h2>
+      <p className="terms">{sw.dataText}</p>
+      <div className="row"><button className="btn" onClick={run} disabled={busy}><Download size={16} /> {busy ? sw.preparing : sw.downloadCsv}</button></div>
     </section>
   );
 }

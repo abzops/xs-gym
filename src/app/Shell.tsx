@@ -21,6 +21,8 @@ import { useGym } from './gym';
 import { EndNoticeBanner, EndNoticePopup } from '../components/end-notice/EndNotice';
 import { bannerWords, popupWords } from '../features/billing/endNoticeWords';
 import { ProfileButton } from '../features/settings/Profile';
+import { subWords } from '../features/billing/subscriptionWords';
+import { periodDay } from '../features/billing/periodDates';
 
 const XsAiPanel = lazy(() => import('../features/ai/XsAi').then((m) => ({ default: m.XsAiPanel })));
 
@@ -79,18 +81,19 @@ export function Shell() {
     : subscription?.status === 'trial' ? subscription.trial_ends_at : null;
   // Server date when it sends one, so a wrong phone clock does not change the count.
   const trialDays = trialEnds ? Math.max(0, daysBetween(ent?.today_ist ?? todayInGym(gym.timezone), trialEnds.slice(0, 10))) : null;
-  const billingLink = can('billing.manage') ? <> <NavLink to={`${base}/billing`}><b>{canWrite ? 'See plans' : 'Renew now'}</b></NavLink></> : null;
-  const day = (iso: string | null | undefined) => (iso ? formatDate(iso.slice(0, 10)) : '');
+  const sw = subWords(lang);
+  const billingLink = can('billing.manage') ? <> <NavLink to={`${base}/billing`}><b>{canWrite ? sw.seePlans : sw.renewNow}</b></NavLink></> : null;
+  const day = (iso: string | null | undefined) => (iso ? (lang === 'ml' ? periodDay(iso, 'start', lang) : formatDate(iso.slice(0, 10))) : '');
   // The Subscription page's own card says the same, and its Pay would point at itself.
   const banner = notice && onBilling ? null
     : notice
     ? <EndNoticeBanner words={bannerWords(notice, can('billing.manage') ? `${base}/billing` : null, lang)} />
     : !canWrite
-    ? <Notice tone="warn">Subscription ended. You can view and export, but changes are paused.{can('billing.manage') ? billingLink : ' Ask the gym owner to renew.'}</Notice>
+    ? <Notice tone="warn">{sw.bannerEnded}{can('billing.manage') ? billingLink : sw.bannerAskOwner}</Notice>
     : ent && !isComplimentary(ent) && (ent.effective_state === 'PAST_DUE' || ent.effective_state === 'GRACE_PERIOD')
-      ? <Notice tone="warn">Your XS Gym period ended on {day(ent.current_period_end)}. Everything keeps working until {day(ent.grace_ends_at)}.{billingLink}</Notice>
+      ? <Notice tone="warn">{sw.bannerPastDue(day(ent.current_period_end), day(ent.grace_ends_at))}{billingLink}</Notice>
       : ent && ent.effective_state === 'TRIALING' && trialDays !== null && trialDays <= 7 && can('billing.manage')
-        ? <Notice tone="info">Your free trial ends in {trialDays} day{trialDays === 1 ? '' : 's'}.{billingLink}</Notice>
+        ? <Notice tone="info">{sw.bannerTrial(trialDays)}{billingLink}</Notice>
         : null;
   const tab = () => setTransition('tab');
 

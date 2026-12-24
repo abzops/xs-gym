@@ -13,7 +13,7 @@ members[0].full_name = 'Muhammed Abdul Rahiman Kunhikannan Puthenveettil';
 members[1].full_name = 'Sreelakshmi Venugopalan Nair Thiruvananthapuram';
 
 const sizes = (process.env.SIZES ?? 'phone,tablet').split(',').map((n) => ({ phone: [360, 740], tablet: [820, 1180], laptop: [1366, 800] }[n] && [n, ...{ phone: [360, 740], tablet: [820, 1180], laptop: [1366, 800] }[n]]));
-const screens = [['member', `/members/${members[0].id}`], ['members', '/members'], ['payments', '/payments'], ['receipt', '/receipts/py1'],
+const screens = [['member', `/members/${members[0].id}`], ['members', '/members'], ['enquiries', '/enquiries'], ['expenses-add', '/expenses?new=1'], ['payments', '/payments'], ['receipt', '/receipts/py1'],
   ['expenses', '/expenses'], ['settings', '/settings'], ['billing', '/billing'], ['dashboard', '']];
 
 const browser = await chromium.launch();
@@ -43,6 +43,15 @@ for (const [size, w, h] of sizes) for (const big of [false, true]) for (const la
         if (el.scrollWidth > el.clientWidth + 1 && (cs.overflow !== 'visible' || cs.textOverflow === 'ellipsis' || cs.overflowX !== 'visible')) cut.push(`${el.tagName.toLowerCase()}.${el.className}: "${el.textContent.trim().slice(0, 40)}"`);
         const box = el.getBoundingClientRect();
         if (box.right > document.documentElement.clientWidth + 1) cut.push(`past edge by ${Math.round(box.right - document.documentElement.clientWidth)}px: ${el.tagName.toLowerCase()}.${el.className} "${el.textContent.trim().slice(0, 40)}"`);
+      }
+      // A hint inside a box (search, form fields) is never cut (QA, 24 Dec: Members search with large text).
+      const cv = document.createElement('canvas').getContext('2d');
+      for (const el of document.querySelectorAll('main input[placeholder]')) {
+        if (!el.offsetParent) continue;
+        const cs = getComputedStyle(el);
+        cv.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        if (cv.measureText(el.placeholder).width > room + 1) cut.push(`hint cut: "${el.placeholder}"`);
       }
       // Two boxes on one line that cover each other (title under the date box)
       const heads = [...document.querySelectorAll('main .page-head')].map((hd) => {

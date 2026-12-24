@@ -6,13 +6,16 @@ import type { ReactNode } from 'react';
 import { Segmented } from '../../components/ui';
 import { formatINR } from '../../lib/money';
 import { yearlySaving, type Cycle, type Feature, type Pricing, type PublicPlan } from '../../lib/billingApi';
+import type { Lang } from '../../lib/lang';
+import { subWords } from './subscriptionWords';
 
-export function CycleSwitch({ cycle, onChange, pricing }: { cycle: Cycle; onChange: (c: Cycle) => void; pricing?: Pricing }) {
+export function CycleSwitch({ cycle, onChange, pricing, lang = 'en' }: { cycle: Cycle; onChange: (c: Cycle) => void; pricing?: Pricing; lang?: Lang }) {
+  const w = subWords(lang);
   const best = Math.max(0, ...(pricing?.plans ?? []).map((p) => (p.monthly_paise ? Math.round(yearlySaving(p) * 100 / (p.monthly_paise * 12)) : 0)));
   return (
     <div className="cycle-switch">
-      <Segmented<Cycle> label="Billing period" value={cycle} onChange={onChange}
-        options={[{ value: 'monthly', label: 'Monthly' }, { value: 'annual', label: best > 0 ? `Yearly · save ${best}%` : 'Yearly' }]} />
+      <Segmented<Cycle> label={w.billingPeriod} value={cycle} onChange={onChange}
+        options={[{ value: 'monthly', label: w.monthlyTab }, { value: 'annual', label: best > 0 ? w.yearlySave(best) : w.yearlyTab }]} />
     </div>
   );
 }
@@ -22,30 +25,35 @@ export function limitText(n: number | null, noun: string) {
 }
 
 /** Card lines: limits, then core features (Starter) or only what this plan adds. */
-export function planLines(plan: PublicPlan, features: Feature[], plans: PublicPlan[]) {
+export function planLines(plan: PublicPlan, features: Feature[], plans: PublicPlan[], lang: Lang = 'en') {
+  const w = subWords(lang);
   const lines: Array<{ text: string; on: boolean; head?: boolean }> = [
-    { text: limitText(plan.member_limit, 'active members'), on: true },
-    { text: plan.staff_limit === null ? 'Unlimited staff logins' : `${plan.staff_limit} staff login${plan.staff_limit === 1 ? '' : 's'} + owner`, on: true },
+    { text: plan.member_limit === null ? w.unlimitedMembers : w.upTo(plan.member_limit.toLocaleString('en-IN'), 'members'), on: true },
+    { text: plan.staff_limit === null ? w.unlimitedStaff : w.staff(plan.staff_limit), on: true },
   ];
+  const label = (f: Feature) => w.feature(f.key, f.label);
   const lower = [...plans].filter((p) => p.rank < plan.rank).sort((a, b) => b.rank - a.rank)[0];
   const inPlan = (p: PublicPlan, f: Feature) => !(f.gated || f.key === 'priority_support') || p.features[f.key as keyof PublicPlan['features']] !== false;
-  if (lower) lines.push({ text: `Everything in ${lower.name}, plus:`, on: true, head: true });
+  if (lower) lines.push({ text: w.everythingIn(lower.name), on: true, head: true });
   for (const f of features) {
+    const text = label(f);
+    if (!text) continue;   // no Malayalam name yet: left out rather than shown in English
     if (!f.available) {
-      if (plan.addons.includes('extra_branch') && f.key === 'multi_branch') lines.push({ text: `${f.label} (coming soon)`, on: false });
+      if (plan.addons.includes('extra_branch') && f.key === 'multi_branch') lines.push({ text: w.comingSoon(text), on: false });
       continue;
     }
-    if (inPlan(plan, f) && (!lower || !inPlan(lower, f))) lines.push({ text: f.label, on: true });
+    if (inPlan(plan, f) && (!lower || !inPlan(lower, f))) lines.push({ text, on: true });
   }
   return lines;
 }
 
-export function PlanCards({ pricing, cycle, current, featured = 'growth', action, compact = false }: {
-  pricing: Pricing; cycle: Cycle; current?: string | null; featured?: string;
+export function PlanCards({ pricing, cycle, current, featured = 'growth', action, compact = false, lang = 'en' }: {
+  pricing: Pricing; cycle: Cycle; current?: string | null; featured?: string; lang?: Lang;
   action: (plan: PublicPlan) => ReactNode;
   /** Plan-end notice: on phones hide the tagline and put the button right under the price. */
   compact?: boolean;
 }) {
+  const w = subWords(lang);
   return (
     <div className={`plan-grid${compact ? ' compact' : ''}`}>
       {pricing.plans.map((p) => {
@@ -53,26 +61,26 @@ export function PlanCards({ pricing, cycle, current, featured = 'growth', action
         const perMonth = cycle === 'annual' && p.annual_paise ? Math.round(p.annual_paise / 1200) * 100 : null;
         const save = cycle === 'annual' ? yearlySaving(p) : 0;
         return (
-          <article key={p.id} className={`plan-card ${p.id === featured ? 'featured' : ''} ${current === p.id ? 'current' : ''}`} aria-label={`${p.name} plan`}>
+          <article key={p.id} className={`plan-card ${p.id === featured ? 'featured' : ''} ${current === p.id ? 'current' : ''}`} aria-label={w.planLabel(p.name)}>
             <div className="plan-top">
               <h3>{p.name}</h3>
-              {current === p.id ? <span className="badge ok">Your plan</span>
-                : p.id === featured ? <span className="badge neutral">Most popular</span> : null}
+              {current === p.id ? <span className="badge ok">{w.yourPlan}</span>
+                : p.id === featured ? <span className="badge neutral">{w.mostPopular}</span> : null}
             </div>
-            <p className="tagline">{p.tagline}</p>
+            {w.tagline(p.id, p.tagline) && <p className="tagline">{w.tagline(p.id, p.tagline)}</p>}
             <div className="plan-price" aria-live="polite">
               <span className="amount">{price ? formatINR(price) : '—'}</span>
-              <span className="per">{price ? (cycle === 'monthly' ? '/ month' : '/ year') : 'not sold this way'}</span>
+              <span className="per">{price ? (cycle === 'monthly' ? w.perMonth : w.perYear) : w.notSold}</span>
             </div>
             <p className="plan-price-note">
-              {perMonth ? <>{formatINR(perMonth)} a month{save > 0 && <span className="save-chip">Save {formatINR(save)}</span>}</> : ' '}
+              {perMonth ? <>{w.aMonth(formatINR(perMonth))}{save > 0 && <span className="save-chip">{w.save(formatINR(save))}</span>}</> : ' '}
             </p>
-            {p.provisional && <span className="provisional-pill" title="Prices are not final until Xelorsoft confirms them">Provisional price</span>}
+            {p.provisional && <span className="provisional-pill">{w.provisionalPrice}</span>}
             <ul className="plan-feats">
-              {planLines(p, pricing.features, pricing.plans).map((l) => (
+              {planLines(p, pricing.features, pricing.plans, lang).map((l) => (
                 l.head ? <li key={l.text} className="head">{l.text}</li> : (
                   <li key={l.text} className={l.on ? '' : 'soon'}>
-                    {l.on ? <Check size={16} strokeWidth={2.4} aria-label="Included" /> : <Minus size={16} aria-label="Not yet available" />}
+                    {l.on ? <Check size={16} strokeWidth={2.4} aria-label={w.included} /> : <Minus size={16} aria-label={w.notYet} />}
                     <span>{l.text}</span>
                   </li>
                 )
@@ -111,11 +119,11 @@ export function CompareTable({ pricing }: { pricing: Pricing }) {
 }
 
 /** One sentence on tax, from server settings — never assumes GST registration. */
-export function taxLine(terms: Pricing['terms']) {
+export function taxLine(terms: Pricing['terms'], lang: Lang = 'en') {
+  const w = subWords(lang);
   if (terms.gst_status === 'registered') {
-    return terms.prices_include_gst ? `Prices include GST (${terms.gst_rate_bp / 100}%). A GST invoice is issued for every payment.`
-      : `GST (${terms.gst_rate_bp / 100}%) is added at checkout. A GST invoice is issued for every payment.`;
+    return terms.prices_include_gst ? w.taxRegisteredIncl(terms.gst_rate_bp / 100) : w.taxRegisteredAdd(terms.gst_rate_bp / 100);
   }
-  if (terms.gst_status === 'not_registered') return 'GST is not charged. A payment receipt is issued for every payment.';
-  return 'The price shown is the total you pay. A receipt is issued for every payment.';
+  if (terms.gst_status === 'not_registered') return w.taxNot;
+  return w.taxUnconfirmed;
 }
