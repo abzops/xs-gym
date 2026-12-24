@@ -26,6 +26,7 @@ export function InvoicePage() {
   const i = inv.data;
   if (!i) return <Empty title={w.notFound} />;
   const tax = i.doc_type === 'tax_invoice';
+  const periodText = `${i.period_start ? periodStart(i.period_start, lang) : ''} – ${i.period_end ? periodEnd(i.period_end, i.period_start, lang) : ''}`;
   const rate = i.gst_rate_bp / 100;
   return (
     <div className="stack lg">
@@ -62,18 +63,20 @@ export function InvoicePage() {
           </div>
         </div>
         <table>
-          <thead><tr><th>{w.description}</th><th>{w.period}</th><th className="n">{w.amount}</th></tr></thead>
+          <thead><tr><th>{w.description}</th><th className="n">{w.amount}</th></tr></thead>
           <tbody>
             {i.lines.map((l, n) => (
-              <tr key={n}><td lang="en">{l.description}{tax && i.supplier.sac ? ` (SAC ${i.supplier.sac})` : ''}</td><td>{i.period_start ? periodStart(i.period_start, lang) : ''} – {i.period_end ? periodEnd(i.period_end, i.period_start, lang) : ''}</td><td className="n">{formatINR(l.amount_paise, { showZeroPaise: true })}</td></tr>
+              <tr key={n}><td><span lang="en">{l.description}{tax && i.supplier.sac ? ` (SAC ${i.supplier.sac})` : ''}</span>
+                {/* The period goes under the description, so nothing is squeezed on a phone (QA, 24 Dec). */}
+                <span className="inv-period-sm"><b>{w.period}:</b> {periodText}</span></td><td className="n">{formatINR(l.amount_paise, { showZeroPaise: true })}</td></tr>
             ))}
-            {i.credit_paise > 0 && <tr><td colSpan={2}>{w.credit}</td><td className="n">−{formatINR(i.credit_paise, { showZeroPaise: true })}</td></tr>}
-            {tax && <tr><td colSpan={2}>{w.taxable}</td><td className="n">{formatINR(i.taxable_paise, { showZeroPaise: true })}</td></tr>}
-            {tax && i.cgst_paise > 0 && <tr><td colSpan={2}>CGST {rate / 2}%</td><td className="n">{formatINR(i.cgst_paise, { showZeroPaise: true })}</td></tr>}
-            {tax && i.sgst_paise > 0 && <tr><td colSpan={2}>SGST {rate / 2}%</td><td className="n">{formatINR(i.sgst_paise, { showZeroPaise: true })}</td></tr>}
-            {tax && i.igst_paise > 0 && <tr><td colSpan={2}>IGST {rate}%</td><td className="n">{formatINR(i.igst_paise, { showZeroPaise: true })}</td></tr>}
-            <tr className="total"><td colSpan={2}>{w.total}</td><td className="n">{formatINR(i.total_paise, { showZeroPaise: true })}</td></tr>
-            {i.refunded_paise > 0 && <tr><td colSpan={2}>{w.refundedLine}</td><td className="n">−{formatINR(i.refunded_paise, { showZeroPaise: true })}</td></tr>}
+            {i.credit_paise > 0 && <tr><td>{w.credit}</td><td className="n">−{formatINR(i.credit_paise, { showZeroPaise: true })}</td></tr>}
+            {tax && <tr><td>{w.taxable}</td><td className="n">{formatINR(i.taxable_paise, { showZeroPaise: true })}</td></tr>}
+            {tax && i.cgst_paise > 0 && <tr><td>CGST {rate / 2}%</td><td className="n">{formatINR(i.cgst_paise, { showZeroPaise: true })}</td></tr>}
+            {tax && i.sgst_paise > 0 && <tr><td>SGST {rate / 2}%</td><td className="n">{formatINR(i.sgst_paise, { showZeroPaise: true })}</td></tr>}
+            {tax && i.igst_paise > 0 && <tr><td>IGST {rate}%</td><td className="n">{formatINR(i.igst_paise, { showZeroPaise: true })}</td></tr>}
+            <tr className="total"><td>{w.total}</td><td className="n">{formatINR(i.total_paise, { showZeroPaise: true })}</td></tr>
+            {i.refunded_paise > 0 && <tr><td>{w.refundedLine}</td><td className="n">−{formatINR(i.refunded_paise, { showZeroPaise: true })}</td></tr>}
           </tbody>
         </table>
         {/* Tax and seller wording is legal text: English until the lawyer and CA give a Malayalam version. */}

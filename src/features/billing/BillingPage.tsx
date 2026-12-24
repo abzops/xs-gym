@@ -247,8 +247,8 @@ export function BillingPage() {
               <div className="row"><button className="btn danger" onClick={() => setCancelling(true)}>{sw.cancelBtn}</button></div>
             </>
           ) : <p className="terms">{sw.nothingToCancel}</p>}
-          {/* Payment terms are legal text from the server: English until the lawyer gives a Malayalam version. */}
-          {pricing.data && <p className="terms"><ShieldCheck size={14} /> <span lang="en">{pricing.data.terms.payment_terms}</span> {sw.questions} <a href={`mailto:${pricing.data.terms.support_email}`}>{pricing.data.terms.support_email}</a></p>}
+          {/* Payment terms written here, in the app's language, with the extra days from the setting (QA, 24 Dec). */}
+          {pricing.data && <p className="terms" data-testid="payment-terms"><ShieldCheck size={14} /> {sw.paymentTerms(pricing.data.terms.grace_days)} {sw.questions} <a href={`mailto:${pricing.data.terms.support_email}`}>{pricing.data.terms.support_email}</a></p>}
         </section>
       )}
 

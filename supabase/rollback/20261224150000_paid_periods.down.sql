@@ -426,6 +426,10 @@ drop trigger zz_gym_subscriptions_free_plan on public.gym_subscriptions;
 drop function private.saas_free_plan_trg();
 alter table public.gym_subscriptions drop column free_plan_version_id;
 alter table public.saas_payments drop column credit_from;
+alter table public.saas_billing_settings alter column payment_terms set default
+  'Plans are prepaid for one month or one year. Nothing renews or is charged automatically: you pay for the next period when you choose. There are no setup fees or hidden charges. If a period ends unpaid, you keep full access for 3 more days; after that your data stays safe and readable, and changes resume as soon as you pay. Payments are not refundable once a period has started, except where the law requires.';
+update public.saas_billing_settings set payment_terms = 'Plans are prepaid for one month or one year. Nothing renews or is charged automatically: you pay for the next period when you choose. There are no setup fees or hidden charges. If a period ends unpaid, you keep full access for 3 more days; after that your data stays safe and readable, and changes resume as soon as you pay. Payments are not refundable once a period has started, except where the law requires.'
+ where payment_terms = 'Plans are prepaid for one month or one year. Nothing renews or is charged automatically: you pay for the next period when you choose. There are no setup fees or hidden charges. When a trial or paid period ends, also after cancelling, the app works as usual for 2 more days so you can pay; after that your data stays safe and readable, and changes resume as soon as you pay.';
 drop table if exists public.saas_periods_kept;
 create table public.saas_periods_kept as
   select x.*, v.plan_id as kept_plan_id from public.saas_periods x left join public.saas_plan_versions v on v.id = x.plan_version_id;

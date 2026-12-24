@@ -13,7 +13,7 @@ members[0].full_name = 'Muhammed Abdul Rahiman Kunhikannan Puthenveettil';
 members[1].full_name = 'Sreelakshmi Venugopalan Nair Thiruvananthapuram';
 
 const sizes = (process.env.SIZES ?? 'phone,tablet').split(',').map((n) => ({ phone: [360, 740], tablet: [820, 1180], laptop: [1366, 800] }[n] && [n, ...{ phone: [360, 740], tablet: [820, 1180], laptop: [1366, 800] }[n]]));
-const screens = [['member', `/members/${members[0].id}`], ['members', '/members'], ['enquiries', '/enquiries'], ['expenses-add', '/expenses?new=1'], ['payments', '/payments'], ['receipt', '/receipts/py1'],
+const screens = [['member', `/members/${members[0].id}`], ['members', '/members'], ['enquiries', '/enquiries'], ['expenses-add', '/expenses?new=1'], ['payments', '/payments'], ['receipt', '/receipts/py1'], ['sub-receipt', '/billing/invoice/inv1'],
   ['expenses', '/expenses'], ['settings', '/settings'], ['billing', '/billing'], ['dashboard', '']];
 
 const browser = await chromium.launch();
