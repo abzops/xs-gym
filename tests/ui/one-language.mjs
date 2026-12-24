@@ -32,7 +32,7 @@ const S = {
 
 // English words a Malayalam screen may still show.
 const ALLOWED = new Set(['XS', 'Gym', 'AI', 'Starter', 'Growth', 'Pro', 'Pilot', 'Launch', 'Razorpay', 'UPI', 'WhatsApp', 'Excel', 'CSV', 'PDF',
-  'GSTIN', 'Xelorsoft', 'Iron', 'Temple', 'Kozhikode', 'TEST', 'XSG', 'OTP']);
+  'GSTIN', 'Xelorsoft', 'Iron', 'Temple', 'Kozhikode', 'TEST', 'XSG', 'OTP', 'Abhinand', 'Shiva']);   // people's names (contact phones)
 
 /** Words of the other language in the given parts of the page (lang="en" parts skipped when checking Malayalam). */
 async function stray(page, roots, lang) {

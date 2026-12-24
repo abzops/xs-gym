@@ -59,8 +59,14 @@ comment on table public.saas_periods is 'Paid periods per gym: the one source fo
 -- are added below like any other.
 do $$ begin
   if to_regclass('public.saas_periods_kept') is not null then
-    insert into public.saas_periods select k.* from public.saas_periods_kept k
-     where k.payment_id is null or exists (select 1 from public.saas_payments p where p.id = k.payment_id);
+    -- (A plan version removed by an older undo is replaced by the current version of the same plan.)
+    insert into public.saas_periods (id, gym_id, payment_id, plan_version_id, billing_cycle, months, starts_at, ends_at, list_paise, cash_paise, credit_in_paise, refund_borne_paise, refund_recorded_paise, refund_excess_paise, anchor_at, anchor_months, status, kind, hand_cut, closed_at, credit_out_paise, closed_by_payment, created_at)
+    select k.id, k.gym_id, k.payment_id, coalesce((select v.id from public.saas_plan_versions v where v.id = k.plan_version_id),
+                    (select v.id from public.saas_plan_versions v where v.plan_id = k.kept_plan_id order by (v.status = 'active') desc, v.version desc limit 1),
+                    (select g.plan_version_id from public.gym_subscriptions g where g.gym_id = k.gym_id)), k.billing_cycle, k.months, k.starts_at, k.ends_at, k.list_paise, k.cash_paise, k.credit_in_paise, k.refund_borne_paise, k.refund_recorded_paise, k.refund_excess_paise, k.anchor_at, k.anchor_months, k.status, k.kind, k.hand_cut, k.closed_at, k.credit_out_paise, k.closed_by_payment, k.created_at
+      from public.saas_periods_kept k
+     where (k.payment_id is null or exists (select 1 from public.saas_payments p where p.id = k.payment_id))
+       and (k.closed_by_payment is null or exists (select 1 from public.saas_payments p where p.id = k.closed_by_payment));
     drop table public.saas_periods_kept;
   end if;
 end $$;
