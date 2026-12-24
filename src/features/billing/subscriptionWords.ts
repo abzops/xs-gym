@@ -30,7 +30,7 @@ const en = {
   provisionalTerms: 'Provisional plan terms',
   pilot: 'Pilot gym: complimentary access. Xelorsoft will give you notice before this changes.',
   compForever: 'Complimentary access from Xelorsoft.', compUntil: (d: string) => `Complimentary access until ${d}.`,
-  trialLeft: (n: number, d: string) => `Free trial: ${n} day${n === 1 ? '' : 's'} left (ends ${d}).`,
+  trialLeft: (n: number, d: string) => (n <= 0 ? `Free trial: ends today (${d}).` : `Free trial: ${n} day${n === 1 ? '' : 's'} left (ends ${d}).`),
   paidFrom: (a: string, b: string) => `Paid. Your paid period starts ${a} and runs to ${b}.`, paidUntil: (d: string) => `Paid until ${d}.`,
   pastDue: (a: string, b: string) => `Your plan ended on ${a}. Everything works until ${b}. Pay by then to keep making changes.`,
   grace: (d: string) => `Grace period: pay by ${d} to keep making changes.`,
@@ -72,7 +72,7 @@ const en = {
   planLabel: (plan: string) => `${plan} plan`,
   bannerEnded: 'Subscription ended. You can view and export, but changes are paused.', bannerAskOwner: ' Ask the gym owner to renew.',
   bannerPastDue: (a: string, b: string) => `Your XS Gym period ended on ${a}. Everything keeps working until ${b}.`,
-  bannerTrial: (n: number) => `Your free trial ends in ${n} day${n === 1 ? '' : 's'}.`,
+  bannerTrial: (n: number) => `Your free trial ends ${n <= 0 ? 'today' : n === 1 ? 'tomorrow' : `in ${n} days`}.`,
   // printable invoice / receipt
   inv: {
     back: 'Subscription', print: 'Print or save PDF', notFound: 'Invoice not found',
@@ -130,7 +130,7 @@ const ml: SubWords = {
   provisionalTerms: 'പ്ലാൻ നിബന്ധനകൾ ഉറപ്പായിട്ടില്ല',
   pilot: 'പൈലറ്റ് ജിം: സൗജന്യ ഉപയോഗം. മാറ്റമുണ്ടെങ്കിൽ Xelorsoft മുൻകൂട്ടി അറിയിക്കും.',
   compForever: 'Xelorsoft നൽകിയ സൗജന്യ ഉപയോഗം.', compUntil: (d) => `${d} വരെ സൗജന്യ ഉപയോഗം.`,
-  trialLeft: (n, d) => `ഫ്രീ ട്രയൽ: ${n} ദിവസം കൂടി (${d}-ന് തീരും).`,
+  trialLeft: (n, d) => (n <= 0 ? `ഫ്രീ ട്രയൽ ഇന്ന് തീരും (${d}).` : `ഫ്രീ ട്രയൽ: ${n} ദിവസം കൂടി (${d}-ന് തീരും).`),
   paidFrom: (a, b) => `പണം അടച്ചു. ${a} മുതൽ ${b} വരെ.`, paidUntil: (d) => `${d} വരെ പണം അടച്ചിട്ടുണ്ട്.`,
   pastDue: (a, b) => `പ്ലാൻ ${a}-ന് കഴിഞ്ഞു. ${b} വരെ എല്ലാം പഴയതുപോലെ. അതിനു മുമ്പ് പണം അടയ്ക്കൂ.`,
   grace: (d) => `അധിക സമയം: ${d}-ന് മുമ്പ് പണം അടയ്ക്കൂ.`,
@@ -167,7 +167,7 @@ const ml: SubWords = {
   planLabel: (plan) => `${plan} പ്ലാൻ`,
   bannerEnded: 'സബ്സ്ക്രിപ്ഷൻ കഴിഞ്ഞു. കാണാനും ഡൗൺലോഡ് ചെയ്യാനും പറ്റും, മാറ്റങ്ങൾ നിർത്തിയിരിക്കുന്നു.', bannerAskOwner: ' പുതുക്കാൻ ഉടമയോട് പറയൂ.',
   bannerPastDue: (a, b) => `XS Gym കാലയളവ് ${a}-ന് കഴിഞ്ഞു. ${b} വരെ എല്ലാം പഴയതുപോലെ.`,
-  bannerTrial: (n) => `ഫ്രീ ട്രയൽ ${n} ദിവസത്തിൽ തീരും.`,
+  bannerTrial: (n) => (n <= 0 ? 'ഫ്രീ ട്രയൽ ഇന്ന് തീരും.' : n === 1 ? 'ഫ്രീ ട്രയൽ നാളെ തീരും.' : `ഫ്രീ ട്രയൽ ${n} ദിവസത്തിൽ തീരും.`),
   inv: {
     back: 'സബ്സ്ക്രിപ്ഷൻ', print: 'പ്രിന്റ് / PDF', notFound: 'ഇൻവോയ്സ് കണ്ടില്ല',
     taxInvoice: 'ടാക്സ് ഇൻവോയ്സ്', receipt: 'പേയ്‌മെന്റ് രസീത്', no: 'നമ്പർ', date: 'തീയതി',

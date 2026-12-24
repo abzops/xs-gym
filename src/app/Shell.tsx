@@ -163,7 +163,7 @@ export function Shell() {
         <div className="gym-block">
           <strong>{gym.name}</strong>
           <span>{ROLE_LABEL[role]}</span>
-          {trialDays !== null && <span>Trial ends in {trialDays} day{trialDays === 1 ? '' : 's'}</span>}
+          {trialDays !== null && <span>Trial ends {trialDays <= 0 ? 'today' : trialDays === 1 ? 'tomorrow' : `in ${trialDays} days`}</span>}
         </div>
         {items.map((n, i) => (
           <Fragment key={n.label}>
