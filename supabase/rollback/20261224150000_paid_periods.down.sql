@@ -359,7 +359,7 @@ drop function private.saas_ahead(public.saas_periods, timestamptz);
 drop function private.saas_value(public.saas_periods);
 drop function private.saas_chain_end(uuid);
 drop function private.saas_trial_end(public.gym_subscriptions);
-drop trigger gym_subscriptions_free_plan on public.gym_subscriptions;
+drop trigger zz_gym_subscriptions_free_plan on public.gym_subscriptions;
 drop function private.saas_free_plan_trg();
 alter table public.gym_subscriptions drop column free_plan_version_id;
 alter table public.saas_payments drop column credit_from;

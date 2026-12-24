@@ -74,7 +74,8 @@ begin
   return new;
 end;
 $$;
-create trigger gym_subscriptions_free_plan before insert or update on public.gym_subscriptions
+-- Named to run after the other row triggers that fill in state and plan.
+create trigger zz_gym_subscriptions_free_plan before insert or update on public.gym_subscriptions
   for each row execute function private.saas_free_plan_trg();
 update public.gym_subscriptions set free_plan_version_id = plan_version_id
  where state = 'TRIALING' or complimentary_until is not null;
@@ -338,11 +339,14 @@ create trigger gym_subscriptions_period_end_moved before update of current_perio
 
 -- A refund takes its value and its days away; later periods move earlier.
 create function private.saas_period_refund(p_payment uuid) returns void language plpgsql security definer set search_path = '' as $$
-declare per public.saas_periods; tgt public.saas_periods; v_ref int; d int; v_old int; v_take int; v_newend timestamptz; v_oldend timestamptz; v_shift interval;
+declare per public.saas_periods; tgt public.saas_periods; v_ref int; v_amt int; d int; v_old int; v_take int; v_newend timestamptz; v_oldend timestamptz; v_shift interval;
 begin
-  select refunded_paise into v_ref from public.saas_payments where id = p_payment;
+  select refunded_paise, amount_paise into v_ref, v_amt from public.saas_payments where id = p_payment;
   select * into per from public.saas_periods where payment_id = p_payment for update;
   if not found then return; end if;
+  -- Refunds are in rupees paid (tax included when charged); the period holds value before tax.
+  v_ref := case when coalesce(v_amt, 0) <= 0 then 0 when v_ref >= v_amt then per.cash_paise
+                else floor(coalesce(v_ref, 0)::numeric * per.cash_paise / v_amt)::int end;
   d := coalesce(v_ref, 0) - per.refund_recorded_paise;
   if d <= 0 then return; end if;
   update public.saas_periods set refund_recorded_paise = v_ref where id = per.id;
