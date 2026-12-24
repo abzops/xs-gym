@@ -66,7 +66,8 @@ begin
   else
     if new.complimentary_until is not null and new.complimentary_until is distinct from old.complimentary_until then
       new.free_plan_version_id := new.plan_version_id;
-    elsif new.state = 'TRIALING' and old.state is distinct from 'TRIALING' then
+    elsif new.state = 'TRIALING' and coalesce(current_setting('xs.period_sync', true), 'off') <> 'on'
+          and (old.state is distinct from 'TRIALING' or new.plan_version_id is distinct from old.plan_version_id or new.free_plan_version_id is null) then
       new.free_plan_version_id := new.plan_version_id;
     end if;
   end if;
@@ -103,6 +104,14 @@ create function private.saas_ahead(x public.saas_periods, p_at timestamptz) retu
               else floor(private.saas_value(x)::numeric * extract(epoch from (x.ends_at - greatest(p_at, x.starts_at)))
                          / extract(epoch from (x.ends_at - x.starts_at)))::int end;
 $$;
+-- The trial end that still counts: a trial running now, or one that paid periods were added after.
+create function private.saas_trial_end(s public.gym_subscriptions) returns timestamptz language sql stable security definer set search_path = '' as $$
+  select case
+    when s.trial_ends_at is null or s.complimentary_until is not null then null
+    when s.state = 'TRIALING' or (s.state = 'CANCELED' and s.cancel_from_state = 'TRIALING') then s.trial_ends_at
+    when exists (select 1 from public.saas_periods x where x.gym_id = s.gym_id and x.starts_at = s.trial_ends_at) then s.trial_ends_at
+  end;
+$$;
 create function private.saas_chain_end(p_gym uuid) returns timestamptz language sql stable security definer set search_path = '' as $$
   select max(ends_at) from public.saas_periods where gym_id = p_gym and status = 'active';
 $$;
@@ -124,7 +133,7 @@ returns uuid language sql stable security definer set search_path = '' as $$
     case when s.complimentary_until is not null and p_at < s.complimentary_until then coalesce(s.free_plan_version_id, s.plan_version_id) end,
     (select x.plan_version_id from public.saas_periods x where x.gym_id = s.gym_id and x.status = 'active'
        and x.starts_at <= p_at and p_at < x.ends_at order by x.starts_at desc limit 1),
-    case when s.trial_ends_at is not null and p_at < s.trial_ends_at and s.state not in ('EXPIRED') then coalesce(s.free_plan_version_id, s.plan_version_id) end,
+    case when p_at < private.saas_trial_end(s) then coalesce(s.free_plan_version_id, s.plan_version_id) end,
     (select x.plan_version_id from public.saas_periods x where x.gym_id = s.gym_id and x.status = 'active'
        and x.starts_at <= p_at order by x.ends_at desc limit 1),
     s.plan_version_id);
@@ -219,8 +228,8 @@ begin
   -- Free time running now (trial or free access with an end date): an upgrade waits for its end.
   if s.complimentary_until is not null and s.complimentary_until <> 'infinity' and p_at < s.complimentary_until then
     v_free := s.complimentary_until;
-  elsif s.trial_ends_at is not null and p_at < s.trial_ends_at and s.state not in ('EXPIRED') then
-    v_free := s.trial_ends_at;
+  elsif p_at < private.saas_trial_end(s) then
+    v_free := private.saas_trial_end(s);
   end if;
   v_u := greatest(p_at, v_free);
   select coalesce(array_agg(x.id order by x.starts_at), '{}') into v_ahead
@@ -254,7 +263,7 @@ begin
     v_value := v_cash;
     -- End of what the gym has: paid time, trial or free access with an end date.
     v_e := nullif(greatest(coalesce(private.saas_paid_end(s), '-infinity'::timestamptz),
-                           case when s.trial_ends_at is not null and s.state not in ('EXPIRED') then s.trial_ends_at else '-infinity'::timestamptz end),
+                           coalesce(private.saas_trial_end(s), '-infinity'::timestamptz)),
                   '-infinity'::timestamptz);
     if v_e is null then
       v_start := p_at; v_atpay := true;
@@ -264,9 +273,16 @@ begin
       -- View-only already: from the payment time, less the extra days already used.
       v_start := p_at - make_interval(days => cfg.past_due_days); v_atpay := true;
     end if;
-    v_kind := case when v_start = private.saas_chain_end(s.gym_id) then 'renewal' else 'new' end;
     -- Continue an unbroken run of full months (31 Jan → 28 Feb → 31 Mar).
     select * into v_last from public.saas_periods x where x.gym_id = s.gym_id and x.status = 'active' order by x.ends_at desc limit 1;
+    v_kind := 'new';
+    if v_last.id is not null and v_start = v_last.ends_at then
+      select pl.rank, pl.id into v_rank_old, v_plan_old from public.saas_plan_versions v join public.saas_plans pl on pl.id = v.plan_id where v.id = v_last.plan_version_id;
+      -- A bigger plan straight after the old one is still called an upgrade (full price, no credit: nothing is left).
+      v_kind := case when coalesce(v_rank_new, 0) > coalesce(v_rank_old, 0)
+                       or (v_plan_new = v_plan_old and p_cycle = 'annual' and v_last.billing_cycle = 'monthly') then 'upgrade'
+                     when v_plan_new = v_plan_old then 'renewal' else 'new' end;
+    end if;
     if v_last.id is not null and v_last.ends_at = v_start and private.saas_value(v_last) = v_last.list_paise and v_last.refund_borne_paise = 0 then
       v_anchor := v_last.anchor_at; v_amonths := v_last.anchor_months + v_last.months;
     else
@@ -369,7 +385,7 @@ begin
 end;
 $$;
 
-revoke all on function private.saas_value(public.saas_periods), private.saas_ahead(public.saas_periods, timestamptz),
+revoke all on function private.saas_trial_end(public.gym_subscriptions), private.saas_value(public.saas_periods), private.saas_ahead(public.saas_periods, timestamptz),
   private.saas_chain_end(uuid), private.saas_plan_payment(public.gym_subscriptions, uuid, text, int, int, timestamptz, uuid[], int),
   private.saas_sync(uuid), private.saas_period_refund(uuid) from public, anon, authenticated;
 

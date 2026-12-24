@@ -229,11 +229,11 @@ select t.eq((public.prepare_saas_checkout(t.id('gymE'), 'pro', 'monthly')->>'amo
   = 199900 - (public.prepare_saas_checkout(t.id('gymE'), 'pro', 'monthly')->>'credit_paise')::int, true, 'upgrade amount = price − credit');
 select t.eq(public.prepare_saas_checkout(t.id('gymE'), 'growth', 'annual')->>'kind', 'upgrade', 'monthly → annual: upgrade');
 -- 24 Dec: a smaller plan is paid ahead and starts when the paid time ends (no "switch at period end").
-select t.eq(public.prepare_saas_checkout(t.id('gymE'), 'starter', 'monthly')->>'kind', 'renewal', 'smaller plan: paid ahead');
+select t.eq(public.prepare_saas_checkout(t.id('gymE'), 'starter', 'monthly')->>'kind', 'new', 'smaller plan: paid ahead');
 select t.eq((public.prepare_saas_checkout(t.id('gymE'), 'starter', 'monthly')->>'period_start')::timestamptz = (t.sub(t.id('gymE'))).current_period_end, true, 'smaller plan starts at period end');
 select t.eq((public.schedule_plan_change(t.id('gymE'), 'starter', 'monthly')->>'scheduled')::boolean, true, 'downgrade scheduled');
 select t.eq(public.gym_entitlements(t.id('gymE'))->>'plan_id', 'growth', 'downgrade waits for period end');
-select t.eq(public.prepare_saas_checkout(t.id('gymE'), 'starter', 'monthly')->>'kind', 'renewal', 'scheduled plan can be paid ahead');
+select t.eq(public.prepare_saas_checkout(t.id('gymE'), 'starter', 'monthly')->>'kind', 'new', 'scheduled plan can be paid ahead');
 select public.cancel_plan_change(t.id('gymE'));
 select t.eq(public.gym_entitlements(t.id('gymE'))->>'pending_plan_id', null, 'scheduled change cancelled');
 insert into t.ids select 'payE2', t.record_link(public.prepare_saas_checkout(t.id('gymE'), 'pro', 'monthly'), 'plink_E2', 'test');
