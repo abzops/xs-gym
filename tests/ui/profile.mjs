@@ -68,7 +68,7 @@ try {
     assert.equal(profile.photo,null);
     paid = false;
     await page.goto(url);
-    await page.getByText(/not finished yet/).waitFor();
+    await page.getByText(/not received the payment yet/).waitFor();
     assert.equal(await dialog.count(),0);
     assert.deepEqual(errors,[]);
     console.log('PASS profile and payment return', width);
