@@ -182,6 +182,9 @@ export const STATE_LABEL: Record<SubState, string> = {
 export const STATE_TONE: Record<SubState, 'ok' | 'warn' | 'bad' | 'info' | 'neutral'> = {
   TRIALING: 'info', ACTIVE: 'ok', PAST_DUE: 'warn', GRACE_PERIOD: 'warn', CANCELED: 'neutral', EXPIRED: 'bad',
 };
+/** Kept off the plan cards, the comparison and the taglines until it is real: no WhatsApp support number
+ *  is published yet (CEO, 24 Dec 2026). Add it back together with the contact phones (release B). */
+export const NOT_OFFERED_YET: ReadonlySet<string> = new Set(['priority_support']);
 export const FEATURE_PLAN: Record<string, string> = { analytics: 'Growth', enquiries: 'Growth', xs_ai: 'Growth', priority_support: 'Pro' };
 export const isComplimentary = (e: Pick<Entitlements, 'complimentary_until'> | null | undefined) =>
   !!e?.complimentary_until && (e.complimentary_until === 'infinity' || Date.parse(e.complimentary_until) > Date.now());
