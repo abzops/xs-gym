@@ -5,6 +5,7 @@ import { Notice, Sheet } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
 import { rpc } from '../../lib/supabase';
 import type { MemberOverview } from '../../lib/types';
+import { tr } from '../../lib/i18n';
 
 /**
  * A single explicit warning replaces typing a member number and reason.
@@ -39,18 +40,17 @@ export function PermanentDeleteMemberSheet({ member, onClose, onDeleted }: {
   };
 
   return (
-    <Sheet title="Delete member?" onClose={onClose}>
+    <Sheet title={tr("Delete member?")} onClose={onClose}>
       <div className="stack lg">
         <Notice tone="bad">
-          <strong>Delete {member.full_name} permanently?</strong> This cannot be undone.
-          Members with payments, memberships, charges or check-ins must be archived
-          instead so their history remains intact.
+          <strong>{tr('Delete {name} permanently?', { name: member.full_name })}</strong> {tr('This cannot be undone.')}
+          {' '}{tr('Members with payments, memberships, charges or check-ins must be archived instead so their history remains intact.')}
         </Notice>
         {remove.error && <Notice tone="bad">{errorMessage(remove.error)}</Notice>}
         <div className="row" style={{ justifyContent: 'flex-end' }}>
-          <button type="button" className="btn" disabled={remove.isPending} onClick={onClose}>Cancel</button>
+          <button type="button" className="btn" disabled={remove.isPending} onClick={onClose}>{tr("Cancel")}</button>
           <button type="button" className="btn danger" disabled={remove.isPending} onClick={confirm}>
-            {remove.isPending ? 'Deleting…' : 'Delete permanently'}
+            {remove.isPending ? tr('Deleting…') : tr('Delete permanently')}
           </button>
         </div>
       </div>

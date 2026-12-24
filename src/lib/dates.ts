@@ -23,6 +23,13 @@ export function formatMonthYear(month: string): string {
 /** Short month name ('Nov' / 'നവം') for a 1-12 month. */
 export function monthShort(m: number): string { return (ml() ? MONTHS_ML : MONTHS)[m - 1]; }
 
+/** Dates written by the server inside a text ('Monthly · 20 Oct 2026 – 19 Nov 2026') in the chosen language. */
+export function localDates(text: string): string {
+  if (!ml()) return text;
+  return text.replace(/\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})\b/g,
+    (_, d: string, m: string, y: string) => `${d} ${MONTHS_ML[MONTHS.indexOf(m)]} ${y}`);
+}
+
 /** '7:42 pm' in English; 'രാത്രി 7:42' style in Malayalam. */
 function clock(iso: string, timeZone: string): string {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', timeZone })

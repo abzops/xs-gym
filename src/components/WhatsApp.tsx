@@ -7,13 +7,16 @@ import { useGym } from '../app/gym';
 import { formatDate } from '../lib/dates';
 import { formatINR } from '../lib/money';
 import { Segmented, Sheet } from './ui';
+import { tr } from '../lib/i18n';
+import { getLang } from '../lib/lang';
 
 export type ReminderKind = 'renew' | 'expired' | 'dues' | 'enquiry' | 'welcome';
 type Lang = 'en' | 'ml';
 export type ReminderFacts = { name: string; plan?: string | null; date?: string | null; amountPaise?: number };
 
 const LANG_KEY = 'xs-wa-lang';
-const readLang = (): Lang => { try { return localStorage.getItem(LANG_KEY) === 'ml' ? 'ml' : 'en'; } catch { return 'en'; } };
+// The member's message: the last language chosen here, else the app's language.
+const readLang = (): Lang => { try { const v = localStorage.getItem(LANG_KEY); return v === 'ml' || v === 'en' ? v : getLang(); } catch { return getLang(); } };
 
 export function reminderText(kind: ReminderKind, lang: Lang, f: ReminderFacts, gym: string) {
   const first = f.name.split(' ')[0];
@@ -48,8 +51,8 @@ export function WhatsAppButton({ phone, kind, facts, label = 'WhatsApp', small =
   return (
     <>
       <button type="button" className={`btn${small ? ' small' : ''} wa`} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen(true); }}
-        aria-label={`${label}: message ${facts.name}`}>
-        <MessageCircle size={16} aria-hidden /> <span className="btn-text">{label}</span>
+        aria-label={tr('{label}: message {name}', { label: tr(label), name: facts.name })}>
+        <MessageCircle size={16} aria-hidden /> <span className="btn-text">{tr(label)}</span>
       </button>
       {open && <WhatsAppSheet phone={phone} kind={kind} facts={facts} onClose={() => setOpen(false)} />}
     </>
@@ -66,15 +69,15 @@ function WhatsAppSheet({ phone, kind, facts, onClose }: { phone: string; kind: R
     try { localStorage.setItem(LANG_KEY, l); } catch { /* private mode */ }
   };
   return (
-    <Sheet title={`Message ${facts.name}`} onClose={onClose}>
+    <Sheet title={tr('Message {name}', { name: facts.name })} onClose={onClose}>
       <div className="stack lg">
-        <Segmented label="Language" value={lang} onChange={setLang} options={[{ value: 'en', label: 'English' }, { value: 'ml', label: 'മലയാളം' }]} />
-        <label className="field"><span>Message</span>
+        <div className="lang-switch"><Segmented label={tr("Message language")} value={lang} onChange={setLang} options={[{ value: 'en', label: 'English' }, { value: 'ml', label: 'മലയാളം' }]} /></div>
+        <label className="field"><span>{tr('Message')}</span>
           <textarea className="input" rows={5} value={text} onChange={(e) => setText(e.target.value)} />
         </label>
-        <p className="muted" style={{ margin: 0 }}>Opens WhatsApp with this message to {phone}. You press send there.</p>
+        <p className="muted" style={{ margin: 0 }}>{tr('Opens WhatsApp with this message to {phone}. You press send there.', { phone })}</p>
         <a className="btn primary block xl wa" href={waLink(phone, text)} target="_blank" rel="noopener noreferrer" onClick={() => setTimeout(onClose, 300)}>
-          <MessageCircle size={18} aria-hidden /> Open WhatsApp
+          <MessageCircle size={18} aria-hidden /> {tr('Open WhatsApp')}
         </a>
       </div>
     </Sheet>

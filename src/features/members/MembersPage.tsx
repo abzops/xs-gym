@@ -12,15 +12,16 @@ import { useMembers, type MemberFilter } from './api';
 import { MemberForm } from './MemberForm';
 import { PermanentDeleteMemberSheet } from './PermanentDeleteMemberSheet';
 import { SwipeMemberItem } from './SwipeMemberItem';
+import { tr } from '../../lib/i18n';
 
 const FILTERS: { value: MemberFilter; label: string }[] = [
-  { value: 'all', label: 'All' },
-  { value: 'active', label: 'Active' },
-  { value: 'expiring', label: 'Expiring' },
-  { value: 'paused', label: 'Paused' },
-  { value: 'expired', label: 'Expired' },
-  { value: 'dues', label: 'Dues' },
-  { value: 'archived', label: 'Archived' },
+  { value: 'all', label: tr('All') },
+  { value: 'active', label: tr('Active') },
+  { value: 'expiring', label: tr('Expiring') },
+  { value: 'paused', label: tr('Paused') },
+  { value: 'expired', label: tr('Expired') },
+  { value: 'dues', label: tr('Dues') },
+  { value: 'archived', label: tr('Archived') },
 ];
 
 export function MembersPage() {
@@ -64,34 +65,34 @@ export function MembersPage() {
   return (
     <div className="stack lg">
       <div className="page-head">
-        <h1>Members</h1>
-        {can('members.export') && <Link data-write className="btn" to={`${base}/members/import`} aria-label="Import">
-          <Upload size={18} /> <span className="btn-text">Import</span>
+        <h1>{tr("Members")}</h1>
+        {can('members.export') && <Link data-write className="btn" to={`${base}/members/import`} aria-label={tr("Import")}>
+          <Upload size={18} /> <span className="btn-text">{tr("Import")}</span>
         </Link>}
         {can('members.write') && (
-          <Link className="btn primary" data-write to={`${base}/members/new`} aria-label="Add member">
-            <Plus size={18} /> <span className="btn-text">Add member</span>
+          <Link className="btn primary" data-write to={`${base}/members/new`} aria-label={tr("Add member")}>
+            <Plus size={18} /> <span className="btn-text">{tr("Add member")}</span>
           </Link>
         )}
       </div>
 
       <div className="row" style={{ justifyContent: 'space-between' }}>
         <p className="muted">{filter === 'archived'
-          ? 'Archived members are kept here with their plans, payments and history. They can be restored.'
-          : 'Swipe left for Archive or permanent Delete. Archiving preserves all history and can be undone.'}</p>
+          ? tr('Archived members are kept here with their plans, payments and history. They can be restored.')
+          : tr('Swipe left for Archive or permanent Delete. Archiving preserves all history and can be undone.')}</p>
         <Link className="btn small" to={filter === 'archived' ? `${base}/members` : `${base}/members?filter=archived`}>
-          <Archive size={16} /> {filter === 'archived' ? 'Active members' : 'Archived members'}
+          <Archive size={16} /> {filter === 'archived' ? tr('Active members') : tr('Archived members')}
         </Link>
       </div>
 
       <div className="stack">
         <div className="search">
           <Search size={18} />
-          <input className="input" type="search" placeholder="Name, phone or no." value={search}
-            onChange={(e) => setSearch(e.target.value)} aria-label="Search members" />
+          <input className="input" type="search" placeholder={tr("Name, phone or no.")} value={search}
+            onChange={(e) => setSearch(e.target.value)} aria-label={tr("Search members")} />
         </div>
         <div className="scroll-x">
-          <Segmented label="Filter members" value={filter} options={FILTERS}
+          <Segmented label={tr("Filter members")} value={filter} options={FILTERS}
             onChange={(v) => setParams((p) => { p.set('filter', v); return p; }, { replace: true })} />
         </div>
       </div>
@@ -100,9 +101,9 @@ export function MembersPage() {
         <Notice tone="bad">{errorMessage(members.error)}</Notice>
       ) : members.data.length === 0 ? (
         <div className="card">
-          <Empty title={filter === 'archived' ? 'No archived members' : search ? 'No members match' : 'No members here yet'}>
+          <Empty title={filter === 'archived' ? tr('No archived members') : search ? tr('No members match') : tr('No members here yet')}>
             {!search && filter === 'all' && can('members.write') && (
-              <Link className="btn primary" to={`${base}/members/new`}><Plus size={18} /> Add the first member</Link>
+              <Link className="btn primary" to={`${base}/members/new`}><Plus size={18} /> {tr("Add the first member")}</Link>
             )}
           </Empty>
         </div>
@@ -122,20 +123,20 @@ export function MembersPage() {
         </ul>
       )}
       {members.data && members.data.length === 100 &&
-        <p className="muted">Showing the first 100. Search to narrow down.</p>}
-      {editing && <Sheet title="Edit member" onClose={() => setEditing(null)}>
+        <p className="muted">{tr("Showing the first 100. Search to narrow down.")}</p>}
+      {editing && <Sheet title={tr("Edit member")} onClose={() => setEditing(null)}>
         <MemberForm member={editing} onDone={() => setEditing(null)} />
       </Sheet>}
-      {archiving && <ReasonSheet title="Archive member" confirmLabel="Archive member"
-        warning="Archiving hides this member from the active list. Memberships, payments and receipts are preserved, and the member can be restored."
+      {archiving && <ReasonSheet title={tr("Archive member")} confirmLabel={tr("Archive member")}
+        warning={tr("Archiving hides this member from the active list. Memberships, payments and receipts are preserved, and the member can be restored.")}
         onClose={() => setArchiving(null)}
         onConfirm={(reason) => rpc('set_member_status', {
           p_gym: gym.id, p_member: archiving.id, p_status: 'archived', p_reason: reason,
-        }).then(refresh).then(() => toast('Member archived'))} />}
+        }).then(refresh).then(() => toast(tr('Member archived')))} />}
       {permanentlyDeleting && (
         <PermanentDeleteMemberSheet member={permanentlyDeleting}
           onClose={() => setPermanentlyDeleting(null)}
-          onDeleted={async () => { await refresh(); toast('Member profile permanently deleted'); }} />
+          onDeleted={async () => { await refresh(); toast(tr('Member profile permanently deleted')); }} />
       )}
     </div>
   );

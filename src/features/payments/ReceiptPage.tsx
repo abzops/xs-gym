@@ -11,6 +11,7 @@ import { rpc, supabase } from '../../lib/supabase';
 import { ReasonSheet } from '../members/actions';
 import { EditPaymentSheet } from './EditPaymentSheet';
 import { METHOD_LABEL, type Method, type Payment } from '../../lib/types';
+import { tr } from '../../lib/i18n';
 
 type ReceiptData = {
   id: string; amount_paise: number; method: Method; received_at: string; reference: string | null; notes: string | null;
@@ -50,7 +51,7 @@ export function ReceiptPage() {
   const text = [
     `${gym.name} — Payment receipt ${no}`,
     `${r.members?.full_name} (${r.members?.member_no})`,
-    `${formatINR(r.amount_paise)} by ${METHOD_LABEL[r.method]} on ${formatDateTime(r.received_at, gym.timezone)}`,
+    `${formatINR(r.amount_paise)} by ${tr(METHOD_LABEL[r.method])} on ${formatDateTime(r.received_at, gym.timezone)}`,
     ...r.payment_allocations.map((a) => `• ${a.charges?.description}: ${formatINR(a.amount_paise)}`),
     reversed ? 'This payment was reversed.' : 'Thank you.',
   ].join('\n');
@@ -95,7 +96,7 @@ export function ReceiptPage() {
         <dl className="kv">
           <dt>Received from</dt><dd>{r.members?.full_name} · <span className="mono">{r.members?.member_no}</span></dd>
           <dt>Date</dt><dd>{formatDateTime(r.received_at, gym.timezone)}</dd>
-          <dt>Method</dt><dd>{METHOD_LABEL[r.method]}{r.method !== 'cash' ? ' (verified by staff)' : ''}</dd>
+          <dt>Method</dt><dd>{tr(METHOD_LABEL[r.method])}{r.method !== 'cash' ? ' (verified by staff)' : ''}</dd>
           {r.reference && <><dt>Reference</dt><dd>{r.reference}</dd></>}
         </dl>
         <table className="data">

@@ -11,6 +11,7 @@ import { formatINR, parseINR } from '../../lib/money';
 import { newKey, rpc, supabase } from '../../lib/supabase';
 import { METHOD_LABEL, type Method } from '../../lib/types';
 import { ReasonSheet } from '../members/actions';
+import { tr } from '../../lib/i18n';
 
 const DEFAULT_CATEGORIES = ['Rent', 'Electricity', 'Salaries', 'Equipment', 'Maintenance', 'Cleaning', 'Water', 'Marketing'];
 
@@ -60,7 +61,7 @@ export function ExpensesPage() {
                 <li key={x.id} className="item" style={{ cursor: 'default' }}>
                   <span className="main-col">
                     <span className="title">{x.expense_categories?.name}{x.description ? ` · ${x.description}` : ''}</span>
-                    <span className="meta">{formatDate(x.expense_date)} · {METHOD_LABEL[x.method]}{reversed ? ` · Reversed: ${x.expense_reversals![0].reason}` : ''}</span>
+                    <span className="meta">{formatDate(x.expense_date)} · {tr(METHOD_LABEL[x.method])}{reversed ? ` · Reversed: ${x.expense_reversals![0].reason}` : ''}</span>
                   </span>
                   <span className="end-col">
                     <span className="num" style={{ fontWeight: 600, textDecoration: reversed ? 'line-through' : undefined }}>{formatINR(x.amount_paise)}</span>

@@ -9,6 +9,7 @@ import { errorMessage } from '../../lib/errors';
 import { setTransition } from '../../lib/motion';
 import { rpc } from '../../lib/supabase';
 import type { MemberOverview } from '../../lib/types';
+import { tr } from '../../lib/i18n';
 
 type Values = {
   full_name: string; phone: string; email: string; gender: string;
@@ -48,7 +49,7 @@ export function MemberForm({ member, onDone }: { member?: MemberOverview; onDone
       await qc.invalidateQueries({ queryKey: ['member', gym.id, saved.id] });
       await qc.invalidateQueries({ queryKey: ['dashboard', gym.id] });
       await qc.invalidateQueries({ queryKey: ['analytics', gym.id] });
-      toast(member ? 'Member updated' : 'Member added');
+      toast(member ? tr('Member updated') : tr('Member added'));
       if (onDone) onDone();
       else { setTransition('push'); navigate(`/g/${gym.slug}/members/${saved.id}?sell=1`, { replace: true, viewTransition: true }); }
     },
@@ -66,42 +67,42 @@ export function MemberForm({ member, onDone }: { member?: MemberOverview; onDone
   return (
     <form className="stack lg" onSubmit={submit} noValidate>
       <div className="grid-2">
-        <Field label="Full name">
+        <Field label={tr("Full name")}>
           <input className="input" value={v.full_name} onChange={set('full_name')} autoComplete="off" required autoFocus={!member} />
         </Field>
-        <Field label="Mobile number" error={v.phone && !phoneOk ? 'Enter 10 digits' : null}>
+        <Field label={tr("Mobile number")} error={v.phone && !phoneOk ? tr('Enter 10 digits') : null}>
           <input className="input" type="tel" inputMode="tel" value={v.phone} onChange={set('phone')} autoComplete="off" required
             aria-invalid={!!v.phone && !phoneOk} />
         </Field>
-        <Field label="Joining date">
+        <Field label={tr("Joining date")}>
           <input className="input" type="date" value={v.join_date} onChange={set('join_date')} required />
         </Field>
       </div>
 
       {!more ? (
         <button type="button" className="btn ghost small" onClick={() => setMore(true)} style={{ justifySelf: 'start' }}>
-          <ChevronDown size={16} /> More details
+          <ChevronDown size={16} /> {tr("More details")}
         </button>
       ) : (
         <div className="grid-2">
-          <Field label="Email">
+          <Field label={tr("Email")}>
             <input className="input" type="email" inputMode="email" value={v.email} onChange={set('email')} />
           </Field>
-          <Field label="Gender">
+          <Field label={tr("Gender")}>
             <select className="input" value={v.gender} onChange={set('gender')}>
-              <option value="">Not specified</option>
-              <option value="male">Male</option>
-              <option value="female">Female</option>
-              <option value="other">Other</option>
+              <option value="">{tr("Not specified")}</option>
+              <option value="male">{tr("Male")}</option>
+              <option value="female">{tr("Female")}</option>
+              <option value="other">{tr("Other")}</option>
             </select>
           </Field>
-          <Field label="Date of birth">
+          <Field label={tr("Date of birth")}>
             <input className="input" type="date" value={v.date_of_birth} onChange={set('date_of_birth')} />
           </Field>
-          <Field label="Emergency contact" hint="Name and phone">
+          <Field label={tr("Emergency contact")} hint={tr("Name and phone")}>
             <input className="input" value={v.emergency_contact} onChange={set('emergency_contact')} />
           </Field>
-          <Field label="Address">
+          <Field label={tr("Address")}>
             <textarea className="input" value={v.address} onChange={set('address')} rows={2} />
           </Field>
         </div>
@@ -109,9 +110,9 @@ export function MemberForm({ member, onDone }: { member?: MemberOverview; onDone
 
       {save.error && <Notice tone="bad">{errorMessage(save.error)}</Notice>}
       <div className="row end">
-        {onDone && <button type="button" className="btn" onClick={onDone}>Cancel</button>}
+        {onDone && <button type="button" className="btn" onClick={onDone}>{tr("Cancel")}</button>}
         <button className="btn primary" disabled={!valid || save.isPending}>
-          {save.isPending ? <span className="spinner" /> : member ? 'Save changes' : 'Add member'}
+          {save.isPending ? <span className="spinner" /> : member ? tr('Save changes') : tr('Add member')}
         </button>
       </div>
     </form>
@@ -121,7 +122,7 @@ export function MemberForm({ member, onDone }: { member?: MemberOverview; onDone
 export function NewMemberPage() {
   return (
     <div className="stack lg" style={{ maxWidth: 720 }}>
-      <div className="page-head"><h1>Add member</h1></div>
+      <div className="page-head"><h1>{tr("Add member")}</h1></div>
       <div className="card"><MemberForm /></div>
     </div>
   );

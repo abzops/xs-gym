@@ -17,6 +17,7 @@ import { credentialsText, loginUrl, ROLE_ACCESS, type CredentialLang, type Crede
 import { createStaffLogin, removeStaffLogin, resetStaffPassword } from '../../lib/staffLoginApi';
 import { rpc } from '../../lib/supabase';
 import { ROLE_LABEL, type Role, type StaffRow } from '../../lib/types';
+import { tr } from '../../lib/i18n';
 
 export function SettingsPage() {
   const { can, gym } = useGym();
@@ -96,7 +97,7 @@ function StaffSection() {
                   <span className="meta">{s.username ? `Username ${s.username}${s.phone ? ` · ${s.phone}` : ''}` : s.email}</span>
                 </span>
                 <span className="end-col">
-                  <span className="badge neutral">{ROLE_LABEL[s.role]}</span>
+                  <span className="badge neutral">{tr(ROLE_LABEL[s.role])}</span>
                   {s.status === 'inactive' && <span className="badge bad">No access</span>}
                 </span>
               </button>
@@ -268,7 +269,7 @@ function CredentialsSheet({ creds, reset, onClose }: { creds: Credentials; reset
   return (
     <Sheet title={reset ? 'New password' : 'Login created'} onClose={onClose}>
       <div className="stack lg">
-        <p className="muted" style={{ margin: 0 }}>For <strong>{creds.name}</strong> · {ROLE_LABEL[creds.role]}</p>
+        <p className="muted" style={{ margin: 0 }}>For <strong>{creds.name}</strong> · {tr(ROLE_LABEL[creds.role])}</p>
         <dl className="kv cred">
           <dt>Username</dt><dd className="mono"><strong>{creds.username}</strong></dd>
           <dt>Password</dt><dd className="mono"><strong data-testid="staff-password">{creds.password}</strong></dd>

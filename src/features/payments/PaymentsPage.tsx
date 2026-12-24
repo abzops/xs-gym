@@ -12,6 +12,7 @@ import { rpc, supabase } from '../../lib/supabase';
 import { METHOD_LABEL, type Method, type Payment } from '../../lib/types';
 import { ReasonSheet } from '../members/actions';
 import { EditPaymentSheet } from './EditPaymentSheet';
+import { tr } from '../../lib/i18n';
 
 export function PaymentsPage() {
   const { gym, can } = useGym();
@@ -91,7 +92,7 @@ export function PaymentsPage() {
             <span className="value">{formatINR(total)}</span><span className="sub">
               {live.length} payment{live.length === 1 ? '' : 's'}</span></div>
           {(['cash', 'upi'] as Method[]).map((m) => (
-            <div className="tile" key={m}><span className="label">{METHOD_LABEL[m]}</span>
+            <div className="tile" key={m}><span className="label">{tr(METHOD_LABEL[m])}</span>
               <span className="value">{formatINR(byMethod[m] ?? 0)}</span></div>
           ))}
           <div className="tile"><span className="label">Card / bank / other</span>
@@ -110,7 +111,7 @@ export function PaymentsPage() {
                       <span className="title">{p.members?.full_name ?? 'Member'}</span>
                       <span className="meta">
                         <span className="mono">{archive ? formatDateTime(p.received_at, gym.timezone) : formatTime(p.received_at, gym.timezone)}</span>
-                        <span>{METHOD_LABEL[p.method]}</span>
+                        <span>{tr(METHOD_LABEL[p.method])}</span>
                         {p.reference && <span>{p.reference}</span>}
                       </span>
                       {reversed && <span className="meta">

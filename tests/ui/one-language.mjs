@@ -33,7 +33,7 @@ const S = {
 // English words a Malayalam screen may still show.
 const ALLOWED = new Set(['XS', 'Gym', 'AI', 'Starter', 'Growth', 'Pro', 'Pilot', 'Launch', 'Razorpay', 'UPI', 'WhatsApp', 'Excel', 'CSV', 'PDF',
   'GSTIN', 'Xelorsoft', 'Iron', 'Temple', 'Kozhikode', 'TEST', 'XSG', 'OTP', 'Abhinand', 'Shiva',   // people's names (contact phones)
-  'Bill', 'Staff', 'GST', 'QR', 'ID', 'IST', 'Google',
+  'Bill', 'Staff', 'GST', 'QR', 'ID', 'IST', 'Google', 'UTR', 'English',
   // the gym's own data in the made-up test gym (names, plans, notes, categories): typed by the owner, not app words
   'Rahul', 'Krishnan', 'Anjali', 'Menon', 'Mohammed', 'Shafi', 'Priya', 'Nair', 'Arjun', 'Das', 'Sneha', 'Pillai', 'Jazeel', 'Desk',
   'Monthly', 'Quarterly', 'Yearly', 'Save', 'Maintenance', 'Weight', 'loss', 'Evenings', 'only', 'Wrong', 'member']);
@@ -166,7 +166,7 @@ for (const lang of process.env.SCREENS ? [] : ['ml', 'en']) {
 const SCREENS = [
   ['home', ''], ['members', '/members'], ['member', '/members/33333333-3333-4333-8333-333333333331'], ['add-member', '/members/new'],
   ['payments', '/payments'], ['analytics', '/analytics'], ['enquiries', '/enquiries'], ['plans', '/plans'], ['expenses', '/expenses'],
-  ['settings', '/settings'], ['sign-in', null]];
+  ['settings', '/settings'], ['import', '/members/import'], ['sign-in', null]];
 const only = process.env.SCREENS?.split(',');
 for (const lang of ['ml', 'en']) for (const [k, path] of SCREENS) {
   if (only && !only.includes(k)) continue;
@@ -180,6 +180,24 @@ for (const lang of ['ml', 'en']) for (const [k, path] of SCREENS) {
     let bad = await stray(page, roots, lang);
     ok(bad.length === 0, `${lang} ${k} ${w}: ${bad.join(', ')}`);
     if (w === 360) await shot(page, `${lang}-screen-${k}`);
+    // Every sheet the page opens (add, record, edit, pause, WhatsApp…), checked once at phone size.
+    if (w === 360 && path !== null) {
+      const n = await page.locator('main button[data-write], main .btn.wa, main button.btn.primary').count();
+      for (let i = 0; i < Math.min(n, 14); i++) {
+        const b = page.locator('main button[data-write], main .btn.wa, main button.btn.primary').nth(i);
+        if (!(await b.isVisible().catch(() => false)) || await b.isDisabled()) continue;
+        const name = (await b.getAttribute('aria-label')) || (await b.innerText()).trim().slice(0, 24);
+        await b.click({ timeout: 2000 }).catch(() => {});
+        await page.waitForTimeout(450);
+        if (await page.locator('[role="dialog"]').count()) {
+          bad = await stray(page, ['[role="dialog"]'], lang);
+          ok(bad.length === 0, `${lang} ${k} sheet "${name}": ${bad.join(', ')}`);
+          if (lang === 'ml') await shot(page, `${lang}-sheet-${k}-${i}`);
+          await page.keyboard.press('Escape'); await page.waitForTimeout(450);
+        }
+        if (!page.url().startsWith(home + path)) { await page.goto(home + path); await page.waitForTimeout(900); }
+      }
+    }
     if (k === 'home' && w === 360) {
       const more = page.locator('.tabbar button, .tabbar a').last();
       if (await more.count()) { await more.click(); await page.waitForTimeout(400);

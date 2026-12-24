@@ -2,6 +2,7 @@ import { queryOptions, useQuery } from '@tanstack/react-query';
 import { addDays, todayInGym } from '../../lib/dates';
 import { supabase } from '../../lib/supabase';
 import type { Charge, MemberOverview, Membership, Payment, Plan } from '../../lib/types';
+import { tr, trN } from '../../lib/i18n';
 
 export type MemberFilter = 'all' | 'active' | 'expiring' | 'paused' | 'expired' | 'dues' | 'archived';
 
@@ -92,7 +93,7 @@ export const plansQuery = (gymId: string, includeArchived = false) => queryOptio
 
 export function planDuration(p: Pick<Plan, 'duration_unit' | 'duration_count'>) {
   const n = p.duration_count;
-  if (p.duration_unit === 'day') return `${n} day${n === 1 ? '' : 's'}`;
-  if (n === 12) return '1 year';
-  return `${n} month${n === 1 ? '' : 's'}`;
+  if (p.duration_unit === 'day') return trN(n, '{n} day', '{n} days');
+  if (n === 12) return tr('1 year');
+  return trN(n, '{n} month', '{n} months');
 }

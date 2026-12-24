@@ -7,6 +7,7 @@ import { errorMessage } from '../../lib/errors';
 import { formatINR, paiseToInput, parseINR } from '../../lib/money';
 import { newKey, rpc } from '../../lib/supabase';
 import { METHOD_LABEL, type Method, type Payment } from '../../lib/types';
+import { tr } from '../../lib/i18n';
 
 const METHODS: { value: Method; label: string }[] = [
   { value: 'cash', label: 'Cash' }, { value: 'upi', label: 'UPI' },
@@ -89,7 +90,7 @@ export function EditPaymentSheet({ payment, onClose }: { payment: Payment; onClo
         {save.error && <Notice tone="bad">{errorMessage(save.error)}</Notice>}
         <button className="btn primary block" disabled={!valid || save.isPending}>
           {save.isPending ? <span className="spinner" /> :
-            paise ? `Save corrected ${formatINR(paise)} ${METHOD_LABEL[method]}` : 'Save correction'}
+            paise ? `Save corrected ${formatINR(paise)} ${tr(METHOD_LABEL[method])}` : 'Save correction'}
         </button>
       </form>
     </Sheet>

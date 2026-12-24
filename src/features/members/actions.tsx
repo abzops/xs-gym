@@ -10,6 +10,7 @@ import { setTransition } from '../../lib/motion';
 import { newKey, rpc } from '../../lib/supabase';
 import { METHOD_LABEL, type MemberOverview, type Membership, type Method, type Payment } from '../../lib/types';
 import { planDuration, usePlans } from './api';
+import { tr, trN } from '../../lib/i18n';
 
 /**
  * Lets a submit run once until it settles. A fast double tap fires two submit
@@ -80,10 +81,10 @@ export function SellPlanSheet({ member, onClose, onSold }: {
   });
 
   return (
-    <Sheet title={renewing ? 'Renew membership' : 'Sell a plan'} onClose={onClose}>
+    <Sheet title={renewing ? tr('Renew membership') : tr('Sell a plan')} onClose={onClose}>
       <form className="stack lg" onSubmit={(e) => { e.preventDefault(); if (!invalid) once((o) => sell.mutate(undefined, o)); }}>
-        {plans.data?.length === 0 && <Notice tone="warn">No plans yet. Add plans first under Plans.</Notice>}
-        <div className="stack" role="radiogroup" aria-label="Plan">
+        {plans.data?.length === 0 && <Notice tone="warn">{tr("No plans yet. Add plans first under Plans.")}</Notice>}
+        <div className="stack" role="radiogroup" aria-label={tr("Plan")}>
           {plans.data?.map((p) => (
             <button type="button" key={p.id} role="radio" aria-checked={planId === p.id}
               className={`btn block ${planId === p.id ? 'primary' : ''}`} style={{ justifyContent: 'space-between' }}
@@ -94,31 +95,31 @@ export function SellPlanSheet({ member, onClose, onSold }: {
           ))}
         </div>
 
-        {!customStart && <p className="muted">Starts {formatDate(autoStart)}</p>}
+        {!customStart && <p className="muted">{tr('Starts {date}', { date: formatDate(autoStart) })}</p>}
         <label className="row" style={{ gap: 10 }}>
           <input type="checkbox" checked={customStart} onChange={(e) => setCustomStart(e.target.checked)} />
-          Different start date
+          {tr("Different start date")}
         </label>
         {customStart && (
-          <Field label="Start date">
+          <Field label={tr("Start date")}>
             <input className="input" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
           </Field>
         )}
 
         <div className="grid-2">
           {!renewing && (
-            <Field label="Admission fee (optional)" error={admissionPaise === null ? 'Enter a valid amount' : null}>
+            <Field label={tr("Admission fee (optional)")} error={admissionPaise === null ? tr('Enter a valid amount') : null}>
               <input className="input" inputMode="decimal" placeholder="₹0" value={admission} onChange={(e) => setAdmission(e.target.value)} />
             </Field>
           )}
           {can('discounts.apply') && (
-            <Field label="Discount (optional)" error={discountPaise === null || (plan && (discountPaise ?? 0) > plan.price_paise) ? 'Enter a valid amount up to the plan price' : null}>
+            <Field label={tr("Discount (optional)")} error={discountPaise === null || (plan && (discountPaise ?? 0) > plan.price_paise) ? tr('Enter a valid amount up to the plan price') : null}>
               <input className="input" inputMode="decimal" placeholder="₹0" value={discount} onChange={(e) => setDiscount(e.target.value)} />
             </Field>
           )}
         </div>
         {(discountPaise ?? 0) > 0 && (
-          <Field label="Reason for discount">
+          <Field label={tr("Reason for discount")}>
             <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} />
           </Field>
         )}
@@ -126,7 +127,7 @@ export function SellPlanSheet({ member, onClose, onSold }: {
         {plan && (
           <div className="card" style={{ background: 'var(--surface-2)', border: 0 }}>
             <div className="row" style={{ justifyContent: 'space-between' }}>
-              <span>Amount to collect</span>
+              <span>{tr("Amount to collect")}</span>
               <strong className="num" style={{ fontSize: '1.25rem' }}>{formatINR(total)}</strong>
             </div>
             {member.credit_paise > 0 && <p className="muted">{formatINR(member.credit_paise)} credit will be used</p>}
@@ -134,7 +135,7 @@ export function SellPlanSheet({ member, onClose, onSold }: {
         )}
         {sell.error && <Notice tone="bad">{errorMessage(sell.error)}</Notice>}
         <button className="btn primary block" disabled={invalid || sell.isPending}>
-          {sell.isPending ? <span className="spinner" /> : renewing ? 'Confirm renewal' : 'Confirm sale'}
+          {sell.isPending ? <span className="spinner" /> : renewing ? tr('Confirm renewal') : tr('Confirm sale')}
         </button>
       </form>
     </Sheet>
@@ -143,7 +144,7 @@ export function SellPlanSheet({ member, onClose, onSold }: {
 
 /* ---------- Record a payment ---------- */
 const METHODS: { value: Method; label: string }[] = [
-  { value: 'cash', label: 'Cash' }, { value: 'upi', label: 'UPI' }, { value: 'card', label: 'Card' }, { value: 'bank', label: 'Bank' },
+  { value: 'cash', label: tr('Cash') }, { value: 'upi', label: 'UPI' }, { value: 'card', label: tr('Card') }, { value: 'bank', label: tr('Bank') },
 ];
 
 export function PaymentSheet({ member, onClose }: { member: MemberOverview; onClose: () => void }) {
@@ -166,7 +167,7 @@ export function PaymentSheet({ member, onClose }: { member: MemberOverview; onCl
     }),
     onSuccess: async (p) => {
       await refresh();
-      toast(`${formatINR(p.amount_paise)} ${METHOD_LABEL[p.method]} recorded`);
+      toast(tr('{amount} {method} recorded', { amount: formatINR(p.amount_paise), method: tr(METHOD_LABEL[p.method]) }));
       onClose();
       setTransition('push');
       navigate(`/g/${gym.slug}/receipts/${p.id}`, { viewTransition: true });
@@ -174,28 +175,28 @@ export function PaymentSheet({ member, onClose }: { member: MemberOverview; onCl
   });
 
   return (
-    <Sheet title="Record payment" onClose={onClose}>
+    <Sheet title={tr("Record payment")} onClose={onClose}>
       <form className="stack lg" onSubmit={(e) => { e.preventDefault(); if (paise) once((o) => pay.mutate(undefined, o)); }}>
         <p className="muted">
-          {member.due_paise > 0 ? `${formatINR(member.due_paise)} due` : 'Nothing due'}
+          {member.due_paise > 0 ? tr('{amount} due', { amount: formatINR(member.due_paise) }) : tr('Nothing due')}
         </p>
-        <Field label="Amount received" error={amount && paise === null ? 'Enter an amount like 1500 or 1500.50' : null}>
+        <Field label={tr("Amount received")} error={amount && paise === null ? tr('Enter an amount like 1500 or 1500.50') : null}>
           <input className="input num" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)}
             style={{ fontSize: '1.25rem', fontWeight: 600 }} aria-invalid={!!amount && paise === null} autoFocus />
         </Field>
-        <Segmented label="Payment method" value={method} options={METHODS} onChange={setMethod} />
+        <Segmented label={tr("Payment method")} value={method} options={METHODS} onChange={setMethod} />
         {method !== 'cash' && (
-          <Field label={method === 'upi' ? 'UPI reference (optional)' : 'Reference (optional)'}
-            hint="Confirm the money arrived before saving.">
+          <Field label={method === 'upi' ? tr('UPI reference (optional)') : tr('Reference (optional)')}
+            hint={tr("Confirm the money arrived before saving.")}>
             <input className="input" value={reference} onChange={(e) => setReference(e.target.value)} />
           </Field>
         )}
-        <Field label="Note (optional)">
+        <Field label={tr("Note (optional)")}>
           <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
         {pay.error && <Notice tone="bad">{errorMessage(pay.error)}</Notice>}
         <button className="btn primary block" disabled={!paise || pay.isPending}>
-          {pay.isPending ? <span className="spinner" /> : paise ? `Record ${formatINR(paise)} ${METHOD_LABEL[method]}` : 'Record payment'}
+          {pay.isPending ? <span className="spinner" /> : paise ? tr('Record {amount} {method}', { amount: formatINR(paise), method: tr(METHOD_LABEL[method]) }) : tr('Record payment')}
         </button>
       </form>
     </Sheet>
@@ -213,7 +214,7 @@ export function ReasonSheet({ title, warning, confirmLabel, onClose, onConfirm }
     <Sheet title={title} onClose={onClose}>
       <form className="stack lg" onSubmit={(e) => { e.preventDefault(); if (reason.trim()) once((o) => run.mutate(undefined, o)); }}>
         <Notice tone="warn">{warning}</Notice>
-        <Field label="Reason (required)">
+        <Field label={tr("Reason (required)")}>
           <input className="input" value={reason} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {run.error && <Notice tone="bad">{errorMessage(run.error)}</Notice>}
@@ -238,31 +239,31 @@ export function PauseSheet({ member, onClose }: { member: MemberOverview; onClos
   const valid = Number.isInteger(n) && n >= 1 && n <= 180 && reason.trim().length >= 3 && start >= today;
   const run = useMutation({
     mutationFn: () => rpc('pause_membership', { p_gym: gym.id, p_member: member.id, p_days: n, p_reason: reason.trim(), p_start_date: start }),
-    onSuccess: async () => { await refresh(); toast(`Paused for ${n} days`); onClose(); },
+    onSuccess: async () => { await refresh(); toast(trN(n, 'Paused for {n} day', 'Paused for {n} days')); onClose(); },
   });
   const newEnd = member.end_date && valid ? addDays(member.end_date, n) : null;
   return (
-    <Sheet title="Pause membership" onClose={onClose}>
+    <Sheet title={tr("Pause membership")} onClose={onClose}>
       <form className="stack lg" onSubmit={(e) => { e.preventDefault(); if (valid) once((o) => run.mutate(undefined, o)); }}>
-        <p className="muted">{member.full_name} keeps the paused days: the plan end date moves forward, and any renewal already sold moves with it.</p>
-        <Field label="How many days?">
+        <p className="muted">{tr('{name} keeps the paused days: the plan end date moves forward, and any renewal already sold moves with it.', { name: member.full_name })}</p>
+        <Field label={tr("How many days?")}>
           <div className="row" style={{ gap: 8 }}>
             {PAUSE_PRESETS.map((d) => (
-              <button type="button" key={d} className={'btn small' + (n === d ? ' primary' : ' ghost')} aria-pressed={n === d} onClick={() => setDays(String(d))}>{d} days</button>
+              <button type="button" key={d} className={'btn small' + (n === d ? ' primary' : ' ghost')} aria-pressed={n === d} onClick={() => setDays(String(d))}>{trN(d, '{n} day', '{n} days')}</button>
             ))}
-            <input className="input" style={{ width: 96 }} inputMode="numeric" value={days} aria-label="Days"
+            <input className="input" style={{ width: 96 }} inputMode="numeric" value={days} aria-label={tr("Days")}
               onChange={(e) => setDays(e.target.value.replace(/\D/g, '').slice(0, 3))} />
           </div>
         </Field>
-        <Field label="Pause starts">
+        <Field label={tr("Pause starts")}>
           <input className="input" type="date" min={today} value={start} onChange={(e) => setStart(e.target.value)} />
         </Field>
-        <Field label="Reason (required)">
-          <input className="input" value={reason} placeholder="e.g. Travel, injury" onChange={(e) => setReason(e.target.value)} />
+        <Field label={tr("Reason (required)")}>
+          <input className="input" value={reason} placeholder={tr("e.g. Travel, injury")} onChange={(e) => setReason(e.target.value)} />
         </Field>
-        {newEnd && <Notice tone="info">Back on {formatDate(addDays(start, n))}. Plan now ends {formatDate(newEnd)} (was {formatDate(member.end_date)}).</Notice>}
+        {newEnd && <Notice tone="info">{tr('Back on {back}. Plan now ends {end} (was {was}).', { back: formatDate(addDays(start, n)), end: formatDate(newEnd), was: formatDate(member.end_date) })}</Notice>}
         {run.error && <Notice tone="bad">{errorMessage(run.error)}</Notice>}
-        <button className="btn primary block" disabled={!valid || run.isPending}>Pause for {Number.isInteger(n) && n > 0 ? n : '…'} days</button>
+        <button className="btn primary block" disabled={!valid || run.isPending}>{tr('Pause for {n} days', { n: Number.isInteger(n) && n > 0 ? n : '…' })}</button>
       </form>
     </Sheet>
   );
@@ -286,8 +287,8 @@ export function EditDatesSheet({ member, membership, previousEnd, onClose }: {
   const newEnd = manualEnd ? end : plan && start ? membershipEndDate(start, plan.duration_unit, plan.duration_count) : '';
   const shift = newEnd ? daysBetween(membership.end_date, newEnd) : 0;
   const unchanged = start === membership.start_date && newEnd === membership.end_date;
-  const error = !start || !newEnd ? 'Choose the dates' : newEnd < start ? 'End date cannot be before the start date'
-    : unchanged ? 'Dates are unchanged' : reason.trim().length < 3 ? 'Give a reason' : null;
+  const error = !start || !newEnd ? tr('Choose the dates') : newEnd < start ? tr('End date cannot be before the start date')
+    : unchanged ? tr('Dates are unchanged') : reason.trim().length < 3 ? tr('Give a reason') : null;
   const run = useMutation({
     mutationFn: () => rpc<Membership>('update_membership_dates', {
       p_gym: gym.id, p_membership: membership.id, p_start_date: start, p_reason: reason.trim(),
@@ -297,41 +298,41 @@ export function EditDatesSheet({ member, membership, previousEnd, onClose }: {
   });
   const today = todayInGym(gym.timezone);
   return (
-    <Sheet title="Edit membership dates" onClose={onClose}>
+    <Sheet title={tr("Edit membership dates")} onClose={onClose}>
       <form className="stack lg" onSubmit={(e) => { e.preventDefault(); if (!error) once((o) => run.mutate(undefined, o)); }}>
-        <p className="muted">{membership.plan_name}{plan ? ` · ${planDuration(plan)}` : ''} · now {formatDate(membership.start_date)} – {formatDate(membership.end_date)}</p>
+        <p className="muted">{membership.plan_name}{plan ? ` · ${planDuration(plan)}` : ''} · {tr('now {from} – {to}', { from: formatDate(membership.start_date), to: formatDate(membership.end_date) })}</p>
         {previousEnd && addDays(previousEnd, 1) !== start && (
           <button type="button" className="btn small ghost" style={{ justifySelf: 'start' }} onClick={() => { setStart(addDays(previousEnd, 1)); setManualEnd(false); }}>
             Start right after the previous plan ({formatDate(addDays(previousEnd, 1))})
           </button>
         )}
-        <Field label="Start date">
+        <Field label={tr("Start date")}>
           <input className="input" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
         </Field>
         <label className="row" style={{ gap: 10 }}>
           <input type="checkbox" checked={manualEnd} onChange={(e) => { setManualEnd(e.target.checked); if (e.target.checked && newEnd) setEnd(newEnd); }} />
-          Set the end date myself
+          {tr("Set the end date myself")}
         </label>
         {manualEnd ? (
-          <Field label="End date (last valid day)">
+          <Field label={tr("End date (last valid day)")}>
             <input className="input" type="date" min={start} value={end} onChange={(e) => setEnd(e.target.value)} />
           </Field>
-        ) : <p>Ends <strong>{formatDate(newEnd)}</strong> <span className="muted">(from the plan length)</span></p>}
+        ) : <p>{tr("Ends")} <strong>{formatDate(newEnd)}</strong> <span className="muted">{tr('(from the plan length)')}</span></p>}
         <label className="row" style={{ gap: 10 }}>
           <input type="checkbox" checked={moveFollowing} onChange={(e) => setMoveFollowing(e.target.checked)} />
-          Move renewals already sold after this plan by the same days
+          {tr("Move renewals already sold after this plan by the same days")}
         </label>
-        <Field label="Reason (required)">
-          <input className="input" value={reason} placeholder="e.g. Paid late" onChange={(e) => setReason(e.target.value)} />
+        <Field label={tr("Reason (required)")}>
+          <input className="input" value={reason} placeholder={tr("e.g. Paid late")} onChange={(e) => setReason(e.target.value)} />
         </Field>
         {newEnd && !unchanged && newEnd >= start && (
           <Notice tone="info">
-            New period {formatDate(start)} – {formatDate(newEnd)}: {shift === 0 ? 'same end date' : `${Math.abs(shift)} day${Math.abs(shift) === 1 ? '' : 's'} ${shift < 0 ? 'shorter' : 'longer'}`}.
-            {newEnd < today ? ' This period has already ended.' : ` ${daysBetween(today, newEnd) + 1} days left.`} Payments stay as they are.
+            {tr('New period {from} – {to}', { from: formatDate(start), to: formatDate(newEnd) })}: {shift === 0 ? tr('same end date') : shift < 0 ? trN(-shift, '{n} day shorter', '{n} days shorter') : trN(shift, '{n} day longer', '{n} days longer')}.
+            {' '}{newEnd < today ? tr('This period has already ended.') : trN(daysBetween(today, newEnd) + 1, '{n} day left.', '{n} days left.')} {tr('Payments stay as they are.')}
           </Notice>
         )}
         {run.error && <Notice tone="bad">{errorMessage(run.error)}</Notice>}
-        <button className="btn primary block" disabled={!!error || run.isPending}>{error && error !== 'Give a reason' ? error : 'Save dates'}</button>
+        <button className="btn primary block" disabled={!!error || run.isPending}>{error && error !== tr('Give a reason') ? error : tr('Save dates')}</button>
       </form>
     </Sheet>
   );

@@ -4,6 +4,7 @@ import { PushLink, StatusBadge, initials } from '../../components/ui';
 import { formatDate } from '../../lib/dates';
 import { formatINR } from '../../lib/money';
 import type { MemberOverview } from '../../lib/types';
+import { tr } from '../../lib/i18n';
 
 type Props = {
   member: MemberOverview;
@@ -75,18 +76,18 @@ export function SwipeMemberItem({
 
   return (
     <li className="member-swipe" data-member-no={m.member_no}>
-      <div className="member-swipe-actions" role="group" aria-label={`Actions for ${m.full_name}`}
+      <div className="member-swipe-actions" role="group" aria-label={tr('Actions for {name}', { name: m.full_name })}
         aria-hidden={!open} style={{ width }}>
         {canArchive && (m.status === 'archived' ?
           <button type="button" data-write className="member-swipe-restore" disabled={restoring}
             tabIndex={open ? 0 : -1} onClick={() => { onOpen(null); onRestore(); }}
-            aria-label={`Restore member ${m.full_name}`}><RotateCcw size={19} />Restore</button>
+            aria-label={tr('Restore member {name}', { name: m.full_name })}><RotateCcw size={19} />{tr("Restore")}</button>
           : <button type="button" data-write className="member-swipe-archive" tabIndex={open ? 0 : -1}
-            onClick={() => { onOpen(null); onArchive(); }} aria-label={`Archive member ${m.full_name}`}>
-            <Archive size={19} />Archive</button>)}
+            onClick={() => { onOpen(null); onArchive(); }} aria-label={tr('Archive member {name}', { name: m.full_name })}>
+            <Archive size={19} />{tr("Archive")}</button>)}
         {canDelete && <button type="button" data-write className="member-swipe-delete" tabIndex={open ? 0 : -1}
-          onClick={() => { onOpen(null); onDelete(); }} aria-label={`Permanently delete member ${m.full_name}`}>
-          <Trash2 size={19} />Delete</button>}
+          onClick={() => { onOpen(null); onDelete(); }} aria-label={tr('Permanently delete member {name}', { name: m.full_name })}>
+          <Trash2 size={19} />{tr("Delete")}</button>}
       </div>
       <div className="item member-swipe-foreground"
         style={{ transform: `translate3d(${offset}px,0,0)`, transition: dragOffset === null ? undefined : 'none' }}
@@ -103,26 +104,26 @@ export function SwipeMemberItem({
           <span className="title">{m.full_name}</span>
           <span className="meta">
             <span className="mono">{m.member_no}</span>
-            {m.valid_until && <span>Till {formatDate(m.valid_until)}</span>}
+            {m.valid_until && <span>{tr('Till {date}', { date: formatDate(m.valid_until) })}</span>}
           </span>
         </PushLink>
         <span className="end-col">
-          {m.status === 'archived' ? <span className="badge neutral">Archived</span>
+          {m.status === 'archived' ? <span className="badge neutral">{tr("Archived")}</span>
             : <StatusBadge status={m.membership_status} />}
-          {m.due_paise > 0 && <span className="num amount-due">{formatINR(m.due_paise)} due</span>}
+          {m.due_paise > 0 && <span className="num amount-due">{tr('{amount} due', { amount: formatINR(m.due_paise) })}</span>}
           {visibleActions && <button type="button" className="member-swipe-more"
-            aria-label={`Show actions for ${m.full_name}`} aria-expanded={open}
+            aria-label={tr('Show actions for {name}', { name: m.full_name })} aria-expanded={open}
             onClick={() => onOpen(open ? null : m.id)}><MoreHorizontal size={19} /></button>}
           <span className="row member-desktop-actions" style={{ gap: 6, justifyContent: 'flex-end' }}>
             {canEdit && <button type="button" data-write className="btn small ghost" onClick={onEdit}
-              aria-label={`Edit member ${m.full_name}`}><Pencil size={15} /> Edit</button>}
+              aria-label={tr('Edit member {name}', { name: m.full_name })}><Pencil size={15} /> {tr("Edit")}</button>}
             {canArchive && (m.status === 'archived'
               ? <button type="button" data-write className="btn small" disabled={restoring} onClick={onRestore}
-                  aria-label={`Restore member ${m.full_name}`}><RotateCcw size={15} /> Restore</button>
+                  aria-label={tr('Restore member {name}', { name: m.full_name })}><RotateCcw size={15} /> {tr("Restore")}</button>
               : <button type="button" data-write className="btn small ghost" onClick={onArchive}
-                  aria-label={`Archive member ${m.full_name}`}><Archive size={15} /> Archive</button>)}
+                  aria-label={tr('Archive member {name}', { name: m.full_name })}><Archive size={15} /> {tr("Archive")}</button>)}
             {canDelete && <button type="button" data-write className="btn small ghost danger" onClick={onDelete}
-              aria-label={`Permanently delete member ${m.full_name}`}><Trash2 size={15} /> Delete</button>}
+              aria-label={tr('Permanently delete member {name}', { name: m.full_name })}><Trash2 size={15} /> {tr("Delete")}</button>}
           </span>
         </span>
       </div>

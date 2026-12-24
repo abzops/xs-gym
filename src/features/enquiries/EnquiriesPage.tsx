@@ -11,6 +11,7 @@ import { errorMessage } from '../../lib/errors';
 import { enquiriesQuery } from '../../lib/sections';
 import { rpc } from '../../lib/supabase';
 import type { Enquiry, EnquirySource, EnquiryStatus } from '../../lib/types';
+import { tr } from '../../lib/i18n';
 
 export const SOURCE_LABEL: Record<EnquirySource, string> = {
   walk_in: 'Walk-in', phone: 'Phone call', whatsapp: 'WhatsApp', instagram: 'Instagram', referral: 'Referral', website: 'Website', other: 'Other',
@@ -66,8 +67,8 @@ export function EnquiriesPage() {
                 <button type="button" className="main-col plain" onClick={() => can('members.write') && setEditing(e)} disabled={!can('members.write')}>
                   <span className="title">{e.full_name}</span>
                   <span className="meta">
-                    <span className={`pill ${e.status}`}>{STATUS_LABEL[e.status]}</span>
-                    <span>{SOURCE_LABEL[e.source]}{e.interest ? ` · ${e.interest}` : ''}</span>
+                    <span className={`pill ${e.status}`}>{tr(STATUS_LABEL[e.status])}</span>
+                    <span>{tr(SOURCE_LABEL[e.source])}{e.interest ? ` · ${e.interest}` : ''}</span>
                     {e.follow_up_date && view === 'open' && <span className={late ? 'late' : ''}>Follow up {e.follow_up_date === today ? 'today' : formatDate(e.follow_up_date)}</span>}
                     {view !== 'open' && e.closed_at && <span>{formatDate(e.closed_at.slice(0, 10))}</span>}
                   </span>
