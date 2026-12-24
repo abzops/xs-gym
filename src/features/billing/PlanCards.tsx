@@ -107,8 +107,8 @@ export function CompareTable({ pricing }: { pricing: Pricing }) {
       <table className="compare">
         <thead><tr><th scope="col">Feature</th>{plans.map((p) => <th key={p.id} scope="col">{p.name}</th>)}</tr></thead>
         <tbody>
-          <tr><td>Active members</td>{plans.map((p) => <td key={p.id}>{p.member_limit === null ? 'Unlimited' : p.member_limit.toLocaleString('en-IN')}</td>)}</tr>
-          <tr><td>Staff logins (besides the owner)</td>{plans.map((p) => <td key={p.id}>{p.staff_limit === null ? 'Unlimited' : p.staff_limit}</td>)}</tr>
+          <tr><td>Active members</td>{plans.map((p) => <td key={p.id}>{p.member_limit === null ? 'No limit' : p.member_limit.toLocaleString('en-IN')}</td>)}</tr>
+          <tr><td>Staff logins (besides the owner)</td>{plans.map((p) => <td key={p.id}>{p.staff_limit === null ? 'No limit' : p.staff_limit}</td>)}</tr>
           <tr><td>Locations</td>{plans.map((p) => <td key={p.id}>{p.branch_limit}</td>)}</tr>
           {pricing.features.filter((f) => !NOT_OFFERED_YET.has(f.key)).map((f) => (
             <tr key={f.key}>

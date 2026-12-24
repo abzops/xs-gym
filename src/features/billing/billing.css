@@ -36,7 +36,13 @@
 .compare th:first-child, .compare td:first-child { text-align: left; }
 .compare thead th { font-weight: 700; position: sticky; top: 0; background: var(--paper); }
 .compare td .soon { font-size: var(--t-xs); color: var(--graphite); }
-.compare-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.card.flush.compare-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }   /* beats .card.flush { overflow: hidden } */
+/* Phones: all three plans fit, also with large text (QA, 25 Dec 2026: the Pro column was cut off). */
+@media (max-width: 600px) {
+  .compare { table-layout: fixed; font-size: var(--t-xs); }
+  .compare th, .compare td { padding: 11px 3px; }
+  .compare th:first-child, .compare td:first-child { width: 37%; padding-left: 12px; overflow-wrap: break-word; }
+}
 
 /* ---------- subscription page ---------- */
 .sub-hero {
