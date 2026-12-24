@@ -59,7 +59,7 @@ export const ENTITLEMENTS = {
 export const state = { entitlements: ENTITLEMENTS.trial, admin: null, staff: false, refuse: null, check: null };
 // Reception login: no Subscription, staff or money reports.
 const STAFF_HIDDEN = new Set(['billing.manage', 'staff.manage', 'staff.read', 'gym.settings', 'audit.read', 'reports.financial']);
-const invoice = { id: 'inv1', gym_id: gym.id, payment_id: 'sp1', number: 'TEST/2026-27/0003', doc_type: 'receipt', mode: 'test', issued_at: '2026-11-01T06:00:00Z',
+export const invoice = { id: 'inv1', gym_id: gym.id, payment_id: 'sp1', number: 'TEST/2026-27/0003', doc_type: 'receipt', mode: 'test', issued_at: '2026-11-01T06:00:00Z',
   supplier: { name: 'Xelorsoft', email: 'support@xelorsoft.com', state_code: '32', gst_status: 'unconfirmed' }, customer: { name: 'Iron Temple Kozhikode', phone: '+919876500001', gym: gym.name },
   lines: [{ description: 'XS Gym Growth — 1 month', kind: 'new', amount_paise: 99900 }], subtotal_paise: 99900, credit_paise: 0, taxable_paise: 99900,
   cgst_paise: 0, sgst_paise: 0, igst_paise: 0, tax_paise: 0, total_paise: 99900, gst_rate_bp: 0, place_of_supply: '32', period_start: '2026-11-01T00:00:00Z',

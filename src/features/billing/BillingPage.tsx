@@ -14,7 +14,6 @@ import {
   STATE_TONE, type BillingProfile, type Cycle, type PublicPlan, type SaasPayment,
 } from '../../lib/billingApi';
 import { csvAmount, downloadCSV } from '../../lib/csv';
-import { formatDate } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
 import { formatINR } from '../../lib/money';
 import { supabase } from '../../lib/supabase';
@@ -26,10 +25,12 @@ import { LangSwitch } from '../../components/end-notice/LangSwitch';
 import { dateTimeEn, dateTimeMl } from '../../components/end-notice/endDates';
 import { useLang, type Lang } from '../../lib/lang';
 import { billingWords, type BillingWords } from './billingWords';
-import { periodDay, periodEnd, periodStart } from './periodDates';
+import { dayOf, endDay, periodDay, periodEnd, periodStart } from './periodDates';
 import { subWords, type SubWords } from './subscriptionWords';
 
-const dayIn = (lang: Lang) => (iso: string | null | undefined) => (iso && iso !== 'infinity' ? (lang === 'ml' ? periodDay(iso, 'start', lang) : formatDate(iso.slice(0, 10))) : '');
+// One date function for every screen (periodDates.ts): ends show the last day covered, other dates the day they happened.
+const endIn = (lang: Lang) => (iso: string | null | undefined) => (iso && iso !== 'infinity' ? endDay(iso, lang) : '');
+const dayIn = (lang: Lang) => (iso: string | null | undefined) => (iso ? dayOf(iso, lang) : '');
 
 const PAY_TONE: Record<SaasPayment['status'], string> = { paid: 'ok', created: 'warn', expired: 'neutral', cancelled: 'neutral', failed: 'bad' };
 
@@ -47,6 +48,7 @@ export function BillingPage() {
   const w = billingWords(lang);
   const sw = subWords(lang);
   const day = dayIn(lang);
+  const end = endIn(lang);
 
   const pricing = useQuery({ queryKey: ['public-pricing'], queryFn: loadPricing, staleTime: 5 * 60_000 });
   const payments = useQuery({ queryKey: ['saas-payments', gym.id], queryFn: () => loadSubscriptionPayments(gym.id), enabled: owner });
@@ -183,7 +185,7 @@ export function BillingPage() {
         {ent.pending_plan_id && (
           <Notice tone="info">
             <CalendarClock size={15} /> {sw.moving(pricing.data?.plans.find((p) => p.id === ent.pending_plan_id)?.name ?? ent.pending_plan_id ?? '',
-              ent.pending_cycle ? ` (${ent.pending_cycle === 'annual' ? sw.yearly : sw.monthly})` : '', day(ent.current_period_end))}{' '}
+              ent.pending_cycle ? ` (${ent.pending_cycle === 'annual' ? sw.yearly : sw.monthly})` : '', end(ent.current_period_end))}{' '}
             {owner && <button className="btn small" onClick={() => undoChange.mutate()} disabled={undoChange.isPending}>{sw.keepCurrent}</button>}
           </Notice>
         )}
@@ -237,13 +239,13 @@ export function BillingPage() {
           <h2>{sw.cancelTitle}</h2>
           {ent.effective_state === 'CANCELED' ? (
             <>
-              <p className="terms">{sw.cancelledKeep(day(ent.cancel_effective_at))}</p>
+              <p className="terms">{sw.cancelledKeep(end(ent.cancel_effective_at), ent.extra_days ?? 2)}</p>
               <div className="row"><button className="btn primary" onClick={() => resume.mutate()} disabled={resume.isPending}>{sw.resume}</button></div>
               {resume.error && <Notice tone="bad">{errorMessage(resume.error)}</Notice>}
             </>
           ) : ['TRIALING', 'ACTIVE', 'PAST_DUE', 'GRACE_PERIOD'].includes(ent.effective_state) && !isComplimentary(ent) ? (
             <>
-              <p className="terms">{sw.cancelText(ent.effective_state === 'TRIALING')}</p>
+              <p className="terms">{sw.cancelText(ent.effective_state === 'TRIALING', ent.extra_days ?? 2)}</p>
               <div className="row"><button className="btn danger" onClick={() => setCancelling(true)}>{sw.cancelBtn}</button></div>
             </>
           ) : <p className="terms">{sw.nothingToCancel}</p>}
@@ -255,7 +257,7 @@ export function BillingPage() {
       {!owner && <p className="terms">{sw.ownerOnly}</p>}
 
       {choice && <CheckoutSheet lang={lang} plan={choice} cycle={cycle} onClose={() => setChoice(null)} />}
-      {cancelling && <CancelSheet sw={sw} onClose={() => setCancelling(false)} onDone={async () => { setCancelling(false); await refresh(); toast(sw.toastCancelled); }} />}
+      {cancelling && <CancelSheet sw={sw} extraDays={ent.extra_days ?? 2} onClose={() => setCancelling(false)} onDone={async () => { setCancelling(false); await refresh(); toast(sw.toastCancelled); }} />}
     </div>
   );
 }
@@ -343,14 +345,14 @@ function CheckoutSheet({ lang, plan, cycle, onClose }: { lang: Lang; plan: Publi
   );
 }
 
-function CancelSheet({ sw, onClose, onDone }: { sw: SubWords; onClose: () => void; onDone: () => void }) {
+function CancelSheet({ sw, extraDays, onClose, onDone }: { sw: SubWords; extraDays: number; onClose: () => void; onDone: () => void }) {
   const { gym } = useGym();
   const [reason, setReason] = useState('');
   const cancel = useMutation({ mutationFn: () => cancelSubscription(gym.id, reason), onSuccess: onDone });
   return (
     <Sheet title={sw.cancelBtn} onClose={onClose} closeLabel={sw.close}>
       <form className="stack" onSubmit={(e) => { e.preventDefault(); cancel.mutate(); }}>
-        <p className="terms">{sw.cancelSheetText}</p>
+        <p className="terms">{sw.cancelSheetText(extraDays)}</p>
         <Field label={sw.whyLeaving}><textarea className="input" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} /></Field>
         {cancel.error && <Notice tone="bad">{errorMessage(cancel.error)}</Notice>}
         <button className="btn danger block" disabled={cancel.isPending}>{sw.cancelBtn}</button>
