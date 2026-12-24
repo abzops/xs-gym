@@ -427,7 +427,8 @@ drop function private.saas_free_plan_trg();
 alter table public.gym_subscriptions drop column free_plan_version_id;
 alter table public.saas_payments drop column credit_from;
 drop table if exists public.saas_periods_kept;
-create table public.saas_periods_kept as select * from public.saas_periods;
+create table public.saas_periods_kept as
+  select x.*, v.plan_id as kept_plan_id from public.saas_periods x left join public.saas_plan_versions v on v.id = x.plan_version_id;
 alter table public.saas_periods_kept enable row level security;
 revoke all on public.saas_periods_kept from anon, authenticated;
 comment on table public.saas_periods_kept is 'Paid periods kept aside by the undo of 20261224150000; applying it again restores them.';
