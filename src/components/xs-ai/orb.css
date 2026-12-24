@@ -1,0 +1,12 @@
+/* XS AI orb: glow at most 2 px outside, blur 5 px (spec section 2). */
+:root { --xsai-1: #8B5CF6; --xsai-2: #3B82F6; --xsai-3: #22D3EE; }
+@keyframes xs-orb-turn { to { transform: rotate(1turn); } }
+.xs-orb { position: relative; display: inline-block; flex: none; border-radius: 50%; isolation: isolate; }
+.xs-orb::before { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(from 20deg, var(--xsai-1), var(--xsai-2), var(--xsai-3), var(--xsai-1));
+  animation: xs-orb-turn 8s linear infinite; }
+.xs-orb::after { content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle at 34% 28%, rgb(255 255 255 / 85%) 0 14%, rgb(255 255 255 / 0) 46%),
+              radial-gradient(circle at 70% 78%, rgb(255 255 255 / 0) 40%, rgb(0 0 0 / 18%) 100%);
+  box-shadow: 0 0 5px 2px color-mix(in srgb, var(--xsai-2) 45%, transparent); }
+@media (prefers-reduced-motion: reduce) { .xs-orb::before { animation: none; } }

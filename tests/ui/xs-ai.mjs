@@ -53,8 +53,8 @@ for (const device of [
     await page.goto(baseUrl + 'g/' + gym.slug, { waitUntil: 'networkidle' });
 
     await step(`${tag}: launcher opens a clean chat`, async () => {
-      if (device.name === 'phone') await page.getByRole('button', { name: 'Open XS AI' }).tap();
-      else await page.locator('.sidebar .xsai-side').click();
+      if (device.name === 'phone') await page.locator('.tabbar .xsai-tab').tap();   // middle tab (spec section 2)
+      else await page.locator('.sidebar .xsai-nav').click();                          // side menu, third item
       const dialog = page.getByRole('dialog', { name: 'XS AI' });
       await dialog.waitFor();
       await page.getByText('I always ask before changing anything').waitFor();

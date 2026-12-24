@@ -1,22 +1,22 @@
 import {
-  BarChart3, ClipboardList, CreditCard, Home, Inbox, LogOut, Menu, ReceiptIndianRupee, Settings, Sparkles, Users, Wallet,
+  BarChart3, ClipboardList, CreditCard, Home, Inbox, LogOut, Menu, ReceiptIndianRupee, Settings, Users, Wallet,
 } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { AppearanceButton, AppearanceControl } from '../components/Appearance';
 import { Logo, Notice, Sheet } from '../components/ui';
 import { daysBetween, formatDate, todayInGym } from '../lib/dates';
 import { isComplimentary, loadPricing } from '../lib/billingApi';
 import { useLang } from '../lib/lang';
+import { XS_AI_OPEN } from '../features/ai/openEvent';
 import { noticePrice } from '../features/billing/noticePrice';
 import { ViewOnlyGuard } from '../features/billing/ViewOnly';
 import { setTransition } from '../lib/motion';
 import { pageModules, prefetchSection } from '../lib/sections';
 import { supabase } from '../lib/supabase';
 import { ROLE_LABEL } from '../lib/types';
-import '../features/ai/entry.css';
-import { FloatingXsAi } from '../features/ai/FloatingXsAi';
+import { XsOrb } from '../components/xs-ai/Orb';
 import { useGym } from './gym';
 import { EndNoticeBanner, EndNoticePopup } from '../components/end-notice/EndNotice';
 import { bannerWords, popupWords } from '../features/billing/endNoticeWords';
@@ -65,8 +65,11 @@ export function Shell() {
   }
   const location = useLocation();
   const items = NAV.filter((n) => can(n.perm));
-  const primary = items.slice(0, 4);
-  const overflow = items.slice(4);
+  // XS AI is the middle tab (spec section 2): Home, Members, XS AI, Payments, More; Analytics moves to More.
+  // Without XS AI in the plan it is hidden, and the next allowed item takes its place (no gap).
+  const aiOn = has('xs_ai');
+  const primary = aiOn ? items.filter((n) => n.to !== 'analytics').slice(0, 3) : items.slice(0, 4);
+  const overflow = items.filter((n) => !primary.includes(n));
   const base = `/g/${gym.slug}`;
   const link = (n: NavItem) => (n.to ? `${base}/${n.to}` : base);
   const onOverflowRoute = overflow.some((n) => location.pathname.startsWith(link(n)));
@@ -131,6 +134,26 @@ export function Shell() {
     return () => window.removeEventListener('resize', place);
   }, [location.pathname, more]);
 
+  // XS AI's places (spec section 2). A tap opens the present chat sheet.
+  const warmAi = () => void import('../features/ai/XsAi');
+  const aiSide = (
+    <button type="button" className={`xsai-nav${ai ? ' active' : ''}`} onClick={openAi} title="XS AI" onPointerEnter={warmAi} onFocus={warmAi}>
+      <XsOrb size={22} /> <span className="xsai-label">XS AI</span>
+    </button>
+  );
+  const aiTab = (
+    <button type="button" className={`xsai-tab${ai ? ' active' : ''}`} onClick={openAi} onPointerDown={warmAi} aria-haspopup="dialog">
+      <XsOrb size={24} /> <span>XS AI</span>
+    </button>
+  );
+  // The Home row ("Ask XS AI", phone only) asks the shell to open the same sheet.
+  useEffect(() => {
+    const open = () => { if (aiOn) openAi(); };
+    window.addEventListener(XS_AI_OPEN, open);
+    return () => window.removeEventListener(XS_AI_OPEN, open);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [aiOn]);
+
   return (
     <div className="shell">
       {/* Laptop and tablet landscape: full sidebar. Tablet portrait: icon rail. */}
@@ -142,18 +165,18 @@ export function Shell() {
           <span>{ROLE_LABEL[role]}</span>
           {trialDays !== null && <span>Trial ends in {trialDays} day{trialDays === 1 ? '' : 's'}</span>}
         </div>
-        {items.map((n) => (
-          <NavLink key={n.label} to={link(n)} end={!n.to} onClick={tab} title={n.label} {...warmProps(n)}>
-            <n.icon size={20} strokeWidth={1.9} /> <span className="nav-label">{n.label}</span>
-          </NavLink>
+        {items.map((n, i) => (
+          <Fragment key={n.label}>
+            {/* XS AI: third item of the side menu (spec section 2). The menu never scrolls away or lies over the page. */}
+            {aiOn && i === 2 && aiSide}
+            <NavLink to={link(n)} end={!n.to} onClick={tab} title={n.label} {...warmProps(n)}>
+              <n.icon size={20} strokeWidth={1.9} /> <span className="nav-label">{n.label}</span>
+            </NavLink>
+          </Fragment>
         ))}
+        {aiOn && items.length < 3 && aiSide}
         <div className="grow" />
         <ProfileButton placement="side" />
-        {has('xs_ai') && (
-          <button className="signout xsai-side" onClick={openAi} title="XS AI" onPointerEnter={() => void import('../features/ai/XsAi')}>
-            <span className="xsai-mark" aria-hidden><Sparkles size={13} strokeWidth={2.4} /></span> <span className="nav-label">XS AI</span>
-          </button>
-        )}
         <AppearanceButton className="signout" />
         <button className="signout" onClick={() => supabase.auth.signOut()} title="Sign out">
           <LogOut size={20} strokeWidth={1.9} /> <span className="nav-label">Sign out</span>
@@ -176,18 +199,20 @@ export function Shell() {
       {/* Phone: iOS-style tab bar */}
       <nav className="tabbar" aria-label="Main" ref={tabbar}>
         <span className="tab-indicator" ref={indicator} aria-hidden />
-        {primary.map((n) => (
-          <NavLink key={n.label} to={link(n)} end={!n.to} onClick={tab} {...warmProps(n)}>
-            <n.icon size={23} strokeWidth={1.8} /> <span>{n.label}</span>
-          </NavLink>
+        {primary.map((n, i) => (
+          <Fragment key={n.label}>
+            {aiOn && i === 2 && aiTab}
+            <NavLink to={link(n)} end={!n.to} onClick={tab} {...warmProps(n)}>
+              <n.icon size={23} strokeWidth={1.8} /> <span>{n.label}</span>
+            </NavLink>
+          </Fragment>
         ))}
+        {aiOn && primary.length < 3 && aiTab}
         <button onClick={() => setMore(true)} onPointerDown={() => overflow.forEach(warm)} className={onOverflowRoute || more ? 'active' : ''} aria-haspopup="dialog">
           <Menu size={23} strokeWidth={1.8} /> <span>More</span>
         </button>
       </nav>
 
-      {/* Hidden on the Subscription page, where it would cover prices and dates. */}
-      {!ai && has('xs_ai') && !onBilling && <FloatingXsAi gymId={gym.id} onOpen={openAi} />}
       {ai && <Suspense fallback={null}><XsAiPanel onClose={() => setAi(false)} /></Suspense>}
 
       <ViewOnlyGuard viewOnly={!!ent && !canWrite} isOwner={can('billing.manage')} base={base} />
