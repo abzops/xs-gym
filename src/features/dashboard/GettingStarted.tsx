@@ -7,6 +7,7 @@ import { Link } from 'react-router';
 import { useGym } from '../../app/gym';
 import { daysBetween, todayInGym } from '../../lib/dates';
 import { supabase } from '../../lib/supabase';
+import { tr } from '../../lib/i18n';
 
 const count = async (table: string, gymId: string, extra?: (q: any) => any) => {
   let q = supabase.from(table).select('id', { count: 'exact', head: true }).eq('gym_id', gymId);
@@ -46,18 +47,18 @@ export function GettingStarted() {
   const d = q.data ?? { plans: 0, members: 0, sold: 0, paid: 0, staff: 0 };
   const base = `/g/${gym.slug}`;
   const steps = [
-    { done: d.plans > 0, label: 'Add the plans you sell', to: `${base}/plans` },
-    { done: d.members > 0, label: 'Add or import your members', to: `${base}/members/import` },
-    { done: d.sold > 0, label: 'Sell a membership', to: `${base}/members` },
-    { done: d.paid > 0, label: 'Record a payment', to: `${base}/payments` },
-    { done: d.staff > 1, label: 'Invite your team', to: `${base}/settings` },
+    { done: d.plans > 0, label: tr('Add the plans you sell'), to: `${base}/plans` },
+    { done: d.members > 0, label: tr('Add or import your members'), to: `${base}/members/import` },
+    { done: d.sold > 0, label: tr('Sell a membership'), to: `${base}/members` },
+    { done: d.paid > 0, label: tr('Record a payment'), to: `${base}/payments` },
+    { done: d.staff > 1, label: tr('Invite your team'), to: `${base}/settings` },
   ];
   const done = steps.filter((s) => s.done).length;
   return (
-    <section className="start-card" aria-label="Getting started">
+    <section className="start-card" aria-label={tr("Getting started")}>
       <div className="start-head">
-        <div><h2>Getting started</h2><p className="muted">{q.data ? `${done} of ${steps.length} done` : 'Checking…'}</p></div>
-        <button type="button" className="btn small ghost" onClick={hide} aria-label="Hide getting started"><X size={16} /></button>
+        <div><h2>{tr("Getting started")}</h2><p className="muted">{q.data ? tr('{done} of {all} done', { done, all: steps.length }) : tr('Checking…')}</p></div>
+        <button type="button" className="btn small ghost" onClick={hide} aria-label={tr("Hide getting started")}><X size={16} /></button>
       </div>
       <span className="start-bar" aria-hidden><i style={{ width: `${(done / steps.length) * 100}%` }} /></span>
       <ul>

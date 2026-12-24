@@ -6,6 +6,23 @@ import { getLang } from './lang';
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const MONTHS_ML = ['ജനു', 'ഫെബ്രു', 'മാർച്ച്', 'ഏപ്രിൽ', 'മേയ്', 'ജൂൺ', 'ജൂലൈ', 'ഓഗ', 'സെപ്', 'ഒക്ടോ', 'നവം', 'ഡിസം'];
 const ml = () => getLang() === 'ml';
+const MONTHS_ML_LONG = ['ജനുവരി', 'ഫെബ്രുവരി', 'മാർച്ച്', 'ഏപ്രിൽ', 'മേയ്', 'ജൂൺ', 'ജൂലൈ', 'ഓഗസ്റ്റ്', 'സെപ്റ്റംബർ', 'ഒക്ടോബർ', 'നവംബർ', 'ഡിസംബർ'];
+const DAYS_ML = ['ഞായർ', 'തിങ്കൾ', 'ചൊവ്വ', 'ബുധൻ', 'വ്യാഴം', 'വെള്ളി', 'ശനി'];
+/** 'Thursday, 5 November' / 'വ്യാഴം, 5 നവംബർ' for a YYYY-MM-DD day. */
+export function formatWeekday(day: string): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  if (ml()) return `${DAYS_ML[d.getUTCDay()]}, ${d.getUTCDate()} ${MONTHS_ML_LONG[d.getUTCMonth()]}`;
+  return new Intl.DateTimeFormat('en-IN', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(d);
+}
+/** 'November 2026' / 'നവംബർ 2026' for a YYYY-MM(-DD) month. */
+export function formatMonthYear(month: string): string {
+  const [y, m] = month.split('-').map(Number);
+  if (ml()) return `${MONTHS_ML_LONG[m - 1]} ${y}`;
+  return new Intl.DateTimeFormat('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(y, m - 1, 15)));
+}
+/** Short month name ('Nov' / 'നവം') for a 1-12 month. */
+export function monthShort(m: number): string { return (ml() ? MONTHS_ML : MONTHS)[m - 1]; }
+
 /** '7:42 pm' in English; 'രാത്രി 7:42' style in Malayalam. */
 function clock(iso: string, timeZone: string): string {
   const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hourCycle: 'h23', timeZone })
