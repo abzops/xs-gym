@@ -258,7 +258,7 @@ export function PauseSheet({ member, onClose }: { member: MemberOverview; onClos
           <input className="input" type="date" min={today} value={start} onChange={(e) => setStart(e.target.value)} />
         </Field>
         <Field label="Reason (required)">
-          <input className="input" value={reason} placeholder="e.g. Travelling, injury, exams" onChange={(e) => setReason(e.target.value)} />
+          <input className="input" value={reason} placeholder="e.g. Travel, injury" onChange={(e) => setReason(e.target.value)} />
         </Field>
         {newEnd && <Notice tone="info">Back on {formatDate(addDays(start, n))}. Plan now ends {formatDate(newEnd)} (was {formatDate(member.end_date)}).</Notice>}
         {run.error && <Notice tone="bad">{errorMessage(run.error)}</Notice>}
@@ -322,7 +322,7 @@ export function EditDatesSheet({ member, membership, previousEnd, onClose }: {
           Move renewals already sold after this plan by the same days
         </label>
         <Field label="Reason (required)">
-          <input className="input" value={reason} placeholder="e.g. Paid late, cycle starts on the due date" onChange={(e) => setReason(e.target.value)} />
+          <input className="input" value={reason} placeholder="e.g. Paid late" onChange={(e) => setReason(e.target.value)} />
         </Field>
         {newEnd && !unchanged && newEnd >= start && (
           <Notice tone="info">

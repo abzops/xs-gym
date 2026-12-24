@@ -84,7 +84,7 @@ export function EditPaymentSheet({ payment, onClose }: { payment: Payment; onClo
         </Field>
         <Field label="Reason for correction (required)">
           <input className="input" value={reason} onChange={(e) => setReason(e.target.value)}
-            placeholder="For example: wrong amount or payment method" />
+            placeholder="e.g. wrong amount" />
         </Field>
         {save.error && <Notice tone="bad">{errorMessage(save.error)}</Notice>}
         <button className="btn primary block" disabled={!valid || save.isPending}>

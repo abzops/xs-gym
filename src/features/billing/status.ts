@@ -1,31 +1,33 @@
 import { isComplimentary, type Entitlements } from '../../lib/billingApi';
-import { formatDate } from '../../lib/dates';
-import { statusWords } from './endNoticeWords';
-import { periodEnd, periodStart } from './periodDates';
+import { dateTimeEn, dateTimeMl } from '../../components/end-notice/endDates';
+import type { Lang } from '../../lib/lang';
+import { periodDay, periodEnd, periodStart } from './periodDates';
+import { subWords } from './subscriptionWords';
 
-const day = (iso: string | null | undefined) => (iso && iso !== 'infinity' ? formatDate(iso.slice(0, 10)) : '');
 const daysLeft = (iso: string | null | undefined) => (iso ? Math.max(0, Math.ceil((Date.parse(iso) - Date.now()) / 86400_000)) : 0);
 
-/** One plain sentence about where the subscription stands. */
-export function statusLine(e: Entitlements): string {
+/** One plain sentence about where the subscription stands, in the app's language. */
+export function statusLine(e: Entitlements, lang: Lang = 'en'): string {
+  const w = subWords(lang);
+  const day = (iso: string | null | undefined) => (iso && iso !== 'infinity' ? periodDay(iso, 'start', lang) : '');
   if (isComplimentary(e)) {
-    return e.complimentary_until === 'infinity'
-      ? (e.is_pilot ? 'Pilot gym: complimentary access. Xelorsoft will give you notice before this changes.' : 'Complimentary access from Xelorsoft.')
-      : `Complimentary access until ${day(e.complimentary_until)}.`;
+    return e.complimentary_until === 'infinity' ? (e.is_pilot ? w.pilot : w.compForever) : w.compUntil(day(e.complimentary_until));
   }
-  if (e.end_notice) return statusWords(e.end_notice);
+  const n = e.end_notice;
+  if (n) {
+    const trial = n.kind === 'trial';
+    const by = lang === 'ml' ? dateTimeMl(n.pay_by) : dateTimeEn(n.pay_by);
+    return n.stage === 'ending' ? w.notice.ends(trial, n.days_left ?? 0) : n.stage === 'view_only' ? w.notice.viewOnly(trial) : w.notice.payBy(trial, by);
+  }
   switch (e.effective_state) {
-    case 'TRIALING': return `Free trial: ${daysLeft(e.trial_ends_at)} day${daysLeft(e.trial_ends_at) === 1 ? '' : 's'} left (ends ${day(e.trial_ends_at)}).`;
+    case 'TRIALING': return w.trialLeft(daysLeft(e.trial_ends_at), day(e.trial_ends_at));
     case 'ACTIVE':
       return e.current_period_start && Date.parse(e.current_period_start) > Date.now()
-        ? `Paid. Your paid period starts ${periodStart(e.current_period_start)} and runs to ${periodEnd(e.current_period_end!, e.current_period_start)}.`
-        : `Paid until ${e.current_period_end ? periodEnd(e.current_period_end, e.current_period_start) : ''}.`;
-    case 'PAST_DUE': return `Your plan ended on ${day(e.current_period_end)}. Everything works until ${day(e.grace_ends_at)}. Pay by then to keep making changes.`;
-    case 'GRACE_PERIOD': return `Grace period: pay by ${day(e.grace_ends_at)} to keep making changes.`;
-    case 'CANCELED': return `Cancelled. Everything works until ${day(e.cancel_effective_at)}; then the gym becomes read-only.`;
-    default: return e.trial_eligible === false && !e.current_period_end && !e.trial_ends_at
-      ? 'This email or phone number already used its free trial. Choose a plan to start.'
-      : 'Your subscription has ended. Your data is safe and readable; choose a plan to make changes again.';
+        ? w.paidFrom(periodStart(e.current_period_start, lang), periodEnd(e.current_period_end!, e.current_period_start, lang))
+        : w.paidUntil(e.current_period_end ? periodEnd(e.current_period_end, e.current_period_start, lang) : '');
+    case 'PAST_DUE': return w.pastDue(day(e.current_period_end), day(e.grace_ends_at));
+    case 'GRACE_PERIOD': return w.grace(day(e.grace_ends_at));
+    case 'CANCELED': return w.cancelledUntil(day(e.cancel_effective_at));
+    default: return e.trial_eligible === false && !e.current_period_end && !e.trial_ends_at ? w.trialUsed : w.endedLong;
   }
 }
-

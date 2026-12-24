@@ -11,7 +11,7 @@ export const legalHref = (k: keyof typeof LEGAL.links) => (LEGAL.links[k].starts
 
 export function LegalLinks() {
   return (
-    <p className="legal-links">
+    <p className="legal-links" lang="en">{/* names of the legal pages: English until the lawyer gives Malayalam */}
       <a href={legalHref('terms')} target="_blank" rel="noopener">Terms</a>
       <a href={legalHref('refunds')} target="_blank" rel="noopener">Refund and Cancellation Policy</a>
       <a href={legalHref('privacy')} target="_blank" rel="noopener">Privacy Policy</a>

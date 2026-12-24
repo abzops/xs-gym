@@ -363,7 +363,8 @@ select public.cancel_subscription(t.id('gymE'), null);
 reset role;
 update public.gym_subscriptions set current_period_end = now() - interval '1 minute', cancel_effective_at = now() - interval '1 minute' where gym_id = t.id('gymE');
 -- Abhinand, 24 Dec: a cancelled plan gets the same 2 days to pay
-select t.eq(private.saas_effective_state(t.sub(t.id('gymE'))), 'PAST_DUE', 'cancelled + period over: 2 days to pay');
+select t.eq(private.saas_effective_state(t.sub(t.id('gymE'))), 'CANCELED', 'cancelled + period over: 2 days to pay (still working)');
+select t.eq((public.billing_tick()->>'transitions')::int >= 0, true, 'cancelled in its 2 days: the hourly job runs without refusing');
 select t.eq(public.gym_entitlements(t.id('gymE'))->'end_notice'->>'stage', 'pay_by', 'cancelled + period over: pay-by notice');
 select t.eq(private.can_write(t.id('gymE')), true, 'cancelled + period over: still writes in the 2 days');
 update public.gym_subscriptions set current_period_end = now() - interval '3 days', cancel_effective_at = now() - interval '3 days' where gym_id = t.id('gymE');

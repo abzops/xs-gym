@@ -6,67 +6,72 @@ import { useGym } from '../../app/gym';
 import { BackLink, Empty, Loading, Notice } from '../../components/ui';
 import { loadInvoice } from '../../lib/billingApi';
 import { formatDate } from '../../lib/dates';
-import { periodEnd, periodStart } from './periodDates';
+import { periodDay, periodEnd, periodStart } from './periodDates';
+import { subWords } from './subscriptionWords';
+import { useLang } from '../../lib/lang';
 import { errorMessage } from '../../lib/errors';
 import { formatINR } from '../../lib/money';
 import './billing.css';
 import { LEGAL } from '../../../supabase/functions/_shared/legal';
 
-const day = (iso: string | null | undefined) => (iso ? formatDate(iso.slice(0, 10)) : '');
 
 export function InvoicePage() {
   const { gym } = useGym();
   const { invoiceId } = useParams();
+  const [lang] = useLang();
+  const w = subWords(lang).inv;
+  const day = (iso: string | null | undefined) => (iso ? (lang === 'ml' ? periodDay(iso, 'start', lang) : formatDate(iso.slice(0, 10))) : '');
   const inv = useQuery({ queryKey: ['saas-invoice', invoiceId], queryFn: () => loadInvoice(invoiceId!), enabled: !!invoiceId });
   if (inv.isPending) return <Loading rows={6} />;
   if (inv.error) return <Notice tone="bad">{errorMessage(inv.error)}</Notice>;
   const i = inv.data;
-  if (!i) return <Empty title="Invoice not found" />;
+  if (!i) return <Empty title={w.notFound} />;
   // Not registered under GST: always a payment receipt, never a tax invoice or a GST line (legal drafts v2, Part 4).
   const gatewayId = i.saas_payments?.payment_id ?? null;
   return (
     <div className="stack lg">
       <div className="page-head no-print">
-        <BackLink to={`/g/${gym.slug}/billing`}>Subscription</BackLink>
-        <button className="btn" onClick={() => window.print()}><Printer size={16} /> Print or save PDF</button>
+        <BackLink to={`/g/${gym.slug}/billing`}>{w.back}</BackLink>
+        <button className="btn" onClick={() => window.print()}><Printer size={16} /> {w.print}</button>
       </div>
-      <article className="invoice" aria-label="Payment receipt">
+      <article className="invoice" aria-label={w.receipt}>
         <div className="inv-head">
           <div>
-            <h1>{LEGAL.receipt.title}</h1>
-            <div>Receipt no. <b>{i.number}</b></div>
-            <div>Date {day(i.issued_at)}</div>
+            <h1 lang="en">{LEGAL.receipt.title}</h1>
+            <div>{w.receiptNo} <b>{i.number}</b></div>
+            <div>{w.date} {day(i.issued_at)}</div>
           </div>
           <div style={{ textAlign: 'right' }}>
-            {i.mode === 'test' && <div className="test-stamp">TEST — NOT A REAL PAYMENT</div>}
-            <div style={{ marginTop: 6 }}><b>{i.status === 'paid' ? 'PAID' : i.status === 'refunded' ? 'REFUNDED' : 'PARTLY REFUNDED'}</b></div>
+            {i.mode === 'test' && <div className="test-stamp">{w.testStamp}</div>}
+            <div style={{ marginTop: 6 }}><b>{i.status === 'paid' ? w.paid : i.status === 'refunded' ? w.refunded : w.partly}</b></div>
           </div>
         </div>
         <div className="parties">
           <div>
-            <b>From</b>
-            {LEGAL.seller.name}<br />
+            <b>{w.from}</b>
+            <span lang="en">{LEGAL.seller.name}</span><br />
             {LEGAL.seller.email}
             {LEGAL.seller.phones.map((p) => <span key={p.number}><br />{p.number} ({p.name})</span>)}
           </div>
           <div>
-            <b>Received from</b>
+            <b>{w.receivedFrom}</b>
             {i.customer.name}<br />
             {i.customer.phone}{i.customer.email ? ` · ${i.customer.email}` : ''}
           </div>
         </div>
         <table>
-          <thead><tr><th>For</th><th>Period</th><th className="n">Amount</th></tr></thead>
+          <thead><tr><th>{w.forCol}</th><th>{w.period}</th><th className="n">{w.amount}</th></tr></thead>
           <tbody>
             {i.lines.map((l, n) => (
-              <tr key={n}><td>{l.description}</td><td>{i.period_start ? periodStart(i.period_start) : ''} – {i.period_end ? periodEnd(i.period_end, i.period_start) : ''}</td><td className="n">{formatINR(l.amount_paise, { showZeroPaise: true })}</td></tr>
+              <tr key={n}><td lang="en">{l.description}</td><td>{i.period_start ? periodStart(i.period_start, lang) : ''} – {i.period_end ? periodEnd(i.period_end, i.period_start, lang) : ''}</td><td className="n">{formatINR(l.amount_paise, { showZeroPaise: true })}</td></tr>
             ))}
-            {i.credit_paise > 0 && <tr><td colSpan={2}>Credit for unused days of the old plan</td><td className="n">−{formatINR(i.credit_paise, { showZeroPaise: true })}</td></tr>}
-            <tr className="total"><td colSpan={2}>Total paid</td><td className="n">{formatINR(i.total_paise, { showZeroPaise: true })}</td></tr>
-            {i.refunded_paise > 0 && <tr><td colSpan={2}>Refunded</td><td className="n">−{formatINR(i.refunded_paise, { showZeroPaise: true })}</td></tr>}
+            {i.credit_paise > 0 && <tr><td colSpan={2}>{w.credit}</td><td className="n">−{formatINR(i.credit_paise, { showZeroPaise: true })}</td></tr>}
+            <tr className="total"><td colSpan={2}>{w.total}</td><td className="n">{formatINR(i.total_paise, { showZeroPaise: true })}</td></tr>
+            {i.refunded_paise > 0 && <tr><td colSpan={2}>{w.refundedLine}</td><td className="n">−{formatINR(i.refunded_paise, { showZeroPaise: true })}</td></tr>}
           </tbody>
         </table>
-        <p className="fine">
+        {/* Receipt wording is legal text (legal drafts Part 4): English until the lawyer and CA give a Malayalam version. */}
+        <p className="fine" lang="en">
           {LEGAL.receipt.paidThrough} Payment ID: <b>{gatewayId ?? '—'}</b><br />
           <b>{LEGAL.receipt.gstLine}</b><br />
           {LEGAL.receipt.softwareLine}<br />

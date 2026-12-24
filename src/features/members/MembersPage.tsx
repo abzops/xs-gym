@@ -87,7 +87,7 @@ export function MembersPage() {
       <div className="stack">
         <div className="search">
           <Search size={18} />
-          <input className="input" type="search" placeholder="Name, phone or member number" value={search}
+          <input className="input" type="search" placeholder="Name, phone or no." value={search}
             onChange={(e) => setSearch(e.target.value)} aria-label="Search members" />
         </div>
         <div className="scroll-x">

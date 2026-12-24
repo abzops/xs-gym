@@ -163,6 +163,8 @@ for (( i=${#LATER[@]}-1; i>=0; i-- )); do
       && ok "paid_periods undo: list and its columns removed" || fail "paid_periods undo left objects"
     [ "$(q "select count(*) from pg_proc where proname in ('saas_plan_payment','saas_sync','saas_period_refund','saas_trial_end')")" = "0" ] \
       && ok "paid_periods undo: its functions removed" || fail "paid_periods undo left functions"
+    [ "$(q "select to_regclass('public.saas_periods_kept') is not null")" = "t" ] \
+      && ok "paid_periods undo: the list is kept aside for applying again" || fail "paid_periods undo lost the list"
   fi
   "${PSQL[@]}" -1 -f "$ROOT/supabase/migrations/$L"
   [ "$(q "$SNAP")" = "$before_snap" ] && ok "$L re-applied: rows unchanged" || fail "$L re-apply changed rows"
@@ -172,6 +174,8 @@ for (( i=${#LATER[@]}-1; i>=0; i-- )); do
       && ok "paid_periods: one period for every paid payment" || fail "paid_periods backfill count"
     [ "$(q "select count(*) from public.gym_subscriptions s where exists (select 1 from public.saas_periods x where x.gym_id = s.gym_id and x.status = 'active') and s.current_period_end is distinct from (select max(ends_at) from public.saas_periods x where x.gym_id = s.gym_id and x.status = 'active')")" = "0" ] \
       && ok "paid_periods: paid end agrees with the list" || fail "paid_periods summary"
+    [ "$(q "select to_regclass('public.saas_periods_kept') is null")" = "t" ] \
+      && ok "paid_periods: applied again from the kept list" || fail "paid_periods kept list left"
   fi
 done
 if printf '%s\n' "${LATER[@]}" | grep -q end_days; then

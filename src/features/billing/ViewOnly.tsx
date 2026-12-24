@@ -53,7 +53,7 @@ export function ViewOnlyGuard({ viewOnly, isOwner, base }: { viewOnly: boolean; 
 
   if (!open) return null;
   return (
-    <Sheet title={w.viewOnlyTitle} onClose={() => setOpen(false)}>
+    <Sheet title={w.viewOnlyTitle} onClose={() => setOpen(false)} closeLabel={lang === 'ml' ? 'അടയ്ക്കൂ' : 'Close'}>
       <div className="stack view-only-sheet" lang={lang} data-testid="view-only-sheet">
         <p>{isOwner ? w.viewOnlyOwner : w.viewOnlyStaff}</p>
         <div className="view-only-actions">

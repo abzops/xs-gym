@@ -139,7 +139,7 @@ function CustomersTab({ role }: { role: AdminRole }) {
   return (
     <div className="stack">
       <div className="row" style={{ flexWrap: 'wrap' }}>
-        <input className="input" placeholder="Search gym, email or phone" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 320 }} />
+        <input className="input" placeholder="Gym, email or phone" aria-label="Search gym, email or phone" value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 320 }} />
         <select className="input" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)} style={{ maxWidth: 220 }} aria-label="Filter">
           <option value="all">All states</option><option value="pilot">Pilot gyms</option>
           {STATES.map((s) => <option key={s} value={s}>{STATE_LABEL[s]}</option>)}

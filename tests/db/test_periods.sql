@@ -39,16 +39,16 @@ end $$;
 -- Time passes for one gym: every date moves earlier (the periods move with the paid end).
 create function t.age(p_gym uuid, p_by interval) returns void language plpgsql security definer as $$
 begin
+  perform set_config('xs.period_sync', 'on', true);   -- moving time, not a hand change of the paid date
   update public.gym_subscriptions set
     trial_ends_at = trial_ends_at - p_by,
     complimentary_until = case when complimentary_until = 'infinity' then complimentary_until else complimentary_until - p_by end,
     cancel_effective_at = cancel_effective_at - p_by, canceled_at = canceled_at - p_by,
     current_period_start = current_period_start - p_by, current_period_end = current_period_end - p_by
    where gym_id = p_gym;
-  -- A gym with no paid end yet: its periods (if any) still move.
-  if (select current_period_end from public.gym_subscriptions where gym_id = p_gym) is null then
-    update public.saas_periods set starts_at = starts_at - p_by, ends_at = ends_at - p_by, anchor_at = anchor_at - p_by where gym_id = p_gym;
-  end if;
+  perform set_config('xs.period_sync', 'off', true);
+  update public.saas_periods set starts_at = starts_at - p_by, ends_at = ends_at - p_by, anchor_at = anchor_at - p_by,
+    closed_at = closed_at - p_by where gym_id = p_gym;
   update public.saas_payments set created_at = created_at - p_by, paid_at = paid_at - p_by, confirmed_at = confirmed_at - p_by,
     period_start = period_start - p_by, period_end = period_end - p_by where gym_id = p_gym;
 end $$;
@@ -83,7 +83,7 @@ begin
     if prev.id is not null and x.starts_at < prev.ends_at - interval '1 second' then
       raise exception 'INVARIANT % [%]: periods overlap (% < %)', p_gym, p_where, x.starts_at, prev.ends_at;
     end if;
-    if private.saas_value(x) > 0 then
+    if private.saas_value(x) > 0 and not x.hand_cut then
       v_ratio := extract(epoch from x.ends_at - x.starts_at) / (x.months * 30.44 * 86400 * private.saas_value(x)::float8 / x.list_paise);
       if v_ratio < 0.9 or v_ratio > 1.1 then raise exception 'INVARIANT % [%]: length % for value %/%', p_gym, p_where, x.ends_at - x.starts_at, private.saas_value(x), x.list_paise; end if;
     end if;
@@ -223,7 +223,7 @@ update public.gym_subscriptions set state = 'EXPIRED' where gym_id = t.id('g_old
 insert into public.saas_subscription_events (gym_id, event, from_state, to_state, source, created_at)
 values (t.id('g_old'), 'trial.expired', 'TRIALING', 'EXPIRED', 'tick', now() - interval '10 days' + interval '20 minutes');
 select t.plink('old', 'a', 'starter', 'monthly'); select t.ppay('old', 'a');
-select t.eq(abs(extract(epoch from (t.per('old', 'a')).starts_at - now())) < 60, true, 'late: trial ended before the rule (no extra days) starts at payment');
+select t.eq(abs(extract(epoch from (t.per('old', 'a')).starts_at - (now() - interval '20 minutes'))) < 60, true, 'late: trial ended before the rule (view only 20 minutes after) loses only those 20 minutes');
 -- Ended under the rule, view-only after its 2 days: 2 days taken off.
 select t.gym('new'); select t.trial_end('new', now() - interval '10 days');
 select t.plink('new', 'a', 'starter', 'monthly'); select t.ppay('new', 'a');
@@ -236,6 +236,102 @@ update public.gym_subscriptions set state = 'EXPIRED' where gym_id = t.id('g_cl'
 select t.plink('cl', 'a', 'growth', 'monthly'); select t.ppay('cl', 'a');
 select t.eq(abs(extract(epoch from (t.per('cl', 'a')).starts_at - (now() - interval '1 day'))) < 60, true, 'late: closed by us after 1 extra day, 1 day taken off');
 select t.check_gym(t.id('g_old'), 'old'); select t.check_gym(t.id('g_cl'), 'closed');
+
+-- ================================================================ QA 0b51fc6, 24 Dec: money must-fix and small points
+-- M1. Trial ended, the hourly job marked it EXPIRED, paid after view only: 2 days taken off.
+select t.gym('m1');
+update public.gym_subscriptions set trial_ends_at = ((now() at time zone 'Asia/Kolkata')::date - 4 + time '23:59:59') at time zone 'Asia/Kolkata' where gym_id = t.id('g_m1');
+select public.billing_tick();
+select t.eq((t.sub(t.id('g_m1'))).state, 'EXPIRED', 'M1: the hourly job marks the ended trial EXPIRED');
+select t.plink('m1', 'a', 'starter', 'monthly'); select t.ppay('m1', 'a');
+select t.eq(abs(extract(epoch from (t.per('m1', 'a')).starts_at - (now() - interval '2 days'))) < 120, true, 'M1: after the hourly job, starts at payment less the 2 days');
+-- Abhinand's example with the job's mark on 3 Jan 00:05 (replayed a month back: trial 30 Nov, paid 5 Dec 10:00 → 3 Jan 10:00).
+select t.gym('m1b');
+update public.gym_subscriptions set trial_ends_at = '2026-11-30 23:59:59+05:30', state = 'EXPIRED' where gym_id = t.id('g_m1b');
+insert into public.saas_subscription_events (gym_id, event, from_state, to_state, source, created_at)
+values (t.id('g_m1b'), 'subscription.expired', 'TRIALING', 'EXPIRED', 'tick', '2026-12-03 00:05+05:30');
+select t.plink('m1b', 'a', 'starter', 'monthly');
+update public.saas_payments set created_at = '2026-12-05 09:55+05:30' where link_id = 'plink_p_m1b_a';
+select t.ppay('m1b', 'a', '2026-12-05 10:00+05:30');
+select t.eq(to_char((t.per('m1b', 'a')).ends_at at time zone 'Asia/Kolkata', 'DD Mon HH24:MI'), '03 Jan 10:00', 'M1: CHAOS COMBAT case, paid 5th 10:00 after the job, ends 3rd next month 10:00');
+-- Cancelled trial, then the job, then paid.
+select t.gym('m1c');
+select t.as_user(t.id('u_m1c')); select public.cancel_subscription(t.id('g_m1c'), 'test'); reset role;
+update public.gym_subscriptions set trial_ends_at = trial_ends_at - interval '18 days', cancel_effective_at = cancel_effective_at - interval '18 days' where gym_id = t.id('g_m1c');
+select public.billing_tick();
+select t.eq((t.sub(t.id('g_m1c'))).state, 'EXPIRED', 'M1: cancelled trial marked EXPIRED by the job');
+select t.plink('m1c', 'a', 'starter', 'monthly'); select t.ppay('m1c', 'a');
+select t.eq(abs(extract(epoch from (t.per('m1c', 'a')).starts_at - (now() - interval '2 days'))) < 120, true, 'M1: cancelled trial, paid after view only: 2 days taken off');
+
+-- M2. The only payment, made early in a trial, refunded in full: the gym is back on its trial dates.
+select t.gym('m2');
+select t.plink('m2', 'a', 'starter', 'monthly'); select t.ppay('m2', 'a');
+select t.refund((t.pp('m2', 'a')).id, (t.pp('m2', 'a')).amount_paise);
+select t.eq((t.sub(t.id('g_m2'))).current_period_end, null, 'M2: no paid end left after the full refund');
+select t.eq((t.sub(t.id('g_m2'))).state, 'TRIALING', 'M2: back to the trial');
+select t.eq(t.plan_now(t.id('g_m2')), 'pro', 'M2: with the trial plan');
+select t.plink('m2', 'b', 'starter', 'monthly'); select t.ppay('m2', 'b');
+select t.eq((t.per('m2', 'b')).starts_at, (t.sub(t.id('g_m2'))).trial_ends_at, 'M2: the next payment starts when the trial ends, not a month later');
+select t.check_gym(t.id('g_m2'), 'M2');
+-- A paid plan's only payment refunded in full, trial long over: view only.
+select t.gym('m2b'); select t.paid_period('m2b', 'growth', 'monthly', now() - interval '3 days', private.saas_add_months(now() - interval '3 days', 1));
+select t.refund((select id from public.saas_payments where gym_id = t.id('g_m2b') order by created_at desc limit 1), 99900);
+select t.eq(abs(extract(epoch from (t.sub(t.id('g_m2b'))).current_period_end - now())) < 120, true, 'M2: paid gym, its payment refunded in full: paid time ends now (the 3 used days are not given back again)');
+
+-- M3. A paid date changed by hand is kept by an upgrade; a date moved back stays back.
+select t.gym('m3'); select t.paid_period('m3', 'starter', 'monthly', now() - interval '4 days', private.saas_add_months(now() - interval '4 days', 1));
+update public.gym_subscriptions set current_period_end = now() + interval '188 days' where gym_id = t.id('g_m3');
+select t.eq((select count(*)::int from public.saas_periods where gym_id = t.id('g_m3') and kind = 'grant' and status = 'active'), 1, 'M3: the hand-given days are a period of their own');
+select (t.sub(t.id('g_m3'))).current_period_end as m3end \gset
+select t.plink('m3', 'u', 'pro', 'monthly'); select t.ppay('m3', 'u');
+select t.eq((t.sub(t.id('g_m3'))).current_period_end > :'m3end'::timestamptz, true, 'M3: after the upgrade the paid date is later than the hand date, never back to the old one');
+select t.eq(t.plan_now(t.id('g_m3')), 'pro', 'M3: Pro now');
+select t.check_gym(t.id('g_m3'), 'M3');
+select t.gym('m3b'); select t.paid_period('m3b', 'starter', 'monthly', now() - interval '4 days', private.saas_add_months(now() - interval '4 days', 1));
+update public.gym_subscriptions set current_period_end = now() - interval '1 hour' where gym_id = t.id('g_m3b');
+select t.eq(private.saas_chain_end(t.id('g_m3b')) <= now(), true, 'M3: a date moved back by hand stays back');
+select t.plink('m3b', 'r', 'starter', 'monthly'); select t.ppay('m3b', 'r');
+select t.eq((t.per('m3b', 'r')).starts_at < now(), true, 'M3: and the next payment follows the hand date');
+-- Paid dates changed by hand before this release: kept (the migration's last step, same function).
+select t.gym('m3c'); select t.paid_period('m3c', 'growth', 'monthly', now() - interval '4 days', private.saas_add_months(now() - interval '4 days', 1));
+select private.saas_hand_end(t.id('g_m3c'), now() + interval '300 days'); select private.saas_sync(t.id('g_m3c'));
+select t.eq(abs(extract(epoch from private.saas_chain_end(t.id('g_m3c')) - (now() + interval '300 days'))) < 60, true, 'M3: a hand date found by the migration is kept');
+
+-- M5. Admin "set plan" works for a paying gym.
+select t.gym('m5'); select t.paid_period('m5', 'starter', 'monthly', now() - interval '4 days', private.saas_add_months(now() - interval '4 days', 1));
+set role authenticated; select t.as_user('00000000-0000-0000-0000-0000000000f1');
+select public.admin_set_plan(t.id('g_m5'), (select id from public.saas_plan_versions where plan_id = 'pro' and status = 'active'), 'test: set plan for a paying gym');
+reset role;
+select t.eq(t.plan_now(t.id('g_m5')), 'pro', 'M5: admin set plan applies to a paying gym');
+select t.check_gym(t.id('g_m5'), 'M5');
+
+-- Small 1. Cancel during the 2 days does not start them again.
+select t.gym('xs1'); select t.paid_period('xs1', 'starter', 'monthly', now() - interval '20 hours' - interval '1 month', now() - interval '20 hours');
+select t.ent(t.id('g_xs1'))#>>'{end_notice,pay_by}' as s1pay \gset
+select t.as_user(t.id('u_xs1')); select public.cancel_subscription(t.id('g_xs1'), 'test'); reset role;
+select t.eq(t.ent(t.id('g_xs1'))#>>'{end_notice,pay_by}', :'s1pay', 'small 1: cancel in the 2 days keeps the same pay-by date');
+-- Small 2. Three months paid, the middle one refunded: the third moves up a full calendar month.
+select t.gym('xs2'); select t.paid_period('xs2', 'starter', 'monthly', '2026-12-15 10:00+05:30', '2027-01-15 10:00+05:30');
+select t.plink('xs2', 'b', 'starter', 'monthly'); select t.ppay('xs2', 'b');
+select t.plink('xs2', 'c', 'starter', 'monthly'); select t.ppay('xs2', 'c');
+select t.eq(to_char((t.per('xs2', 'c')).ends_at at time zone 'Asia/Kolkata', 'DD Mon'), '15 Mar', 'small 2: three months end 15 Mar');
+select t.refund((t.pp('xs2', 'b')).id, 49900);
+select t.eq(to_char((t.per('xs2', 'c')).starts_at at time zone 'Asia/Kolkata', 'DD Mon'), '15 Jan', 'small 2: after the middle refund the third starts 15 Jan');
+select t.eq(to_char((t.per('xs2', 'c')).ends_at at time zone 'Asia/Kolkata', 'DD Mon'), '15 Feb', 'small 2: and ends 15 Feb (a full month), not 18th');
+select t.check_gym(t.id('g_xs2'), 'small 2');
+-- Small 3. An upgrade whose message is late, with another payment in between, starts as shown.
+select t.gym('xs3'); select t.paid_period('xs3', 'starter', 'monthly', now() - interval '4 days', private.saas_add_months(now() - interval '4 days', 1));
+select t.plink('xs3', 'u', 'pro', 'monthly') as s3q \gset
+select t.plink('xs3', 'r', 'starter', 'monthly'); select t.ppay('xs3', 'r');
+select t.ppay('xs3', 'u');
+select t.eq(abs(extract(epoch from (t.per('xs3', 'u')).starts_at - ((:'s3q'::jsonb)->>'period_start')::timestamptz)) < 60, true, 'small 3: the late upgrade starts when shown');
+select t.eq((t.per('xs3', 'u')).credit_in_paise > ((:'s3q'::jsonb)->>'credit_paise')::int, true, 'small 3: and also takes the renewal paid in between as credit');
+select t.check_gym(t.id('g_xs3'), 'small 3');
+-- Small 4. Pay page just before a month-end trial end, paid minutes after: same end.
+select t.gym('xs4'); update public.gym_subscriptions set trial_ends_at = '2026-11-30 23:59:59+05:30' where gym_id = t.id('g_xs4');
+select t.eq(private.saas_plan_payment(t.sub(t.id('g_xs4')), (select id from public.saas_plan_versions where plan_id = 'starter' and status = 'active'), 'monthly', 1, 49900, '2026-11-30 23:55+05:30')->>'end',
+            private.saas_plan_payment(t.sub(t.id('g_xs4')), (select id from public.saas_plan_versions where plan_id = 'starter' and status = 'active'), 'monthly', 1, 49900, '2026-12-01 00:05+05:30')->>'end',
+            'small 4: shown before the trial end and applied minutes after give the same end');
 
 -- ================================================================ month anchor: 31 Jan → 28 Feb → 31 Mar
 select t.gym('ma');
@@ -314,16 +410,28 @@ begin
         perform set_config('request.jwt.claim.sub', t.id('u_' || k)::text, false);
         perform public.cancel_subscription(g, 'test');
         insert into t.rnd values (j, k, 'cancel', 'ok');
-      else
+      elsif a < 0.88 then
         -- time passes: 1 hour to 40 days
         perform t.age(g, make_interval(hours => 1 + floor(random() * 960)::int));
         insert into t.rnd values (j, k, 'time', 'ok');
+      elsif a < 0.94 then
+        -- the hourly job runs (marks ended trials and plans, as live)
+        perform public.billing_tick();
+        insert into t.rnd values (j, k, 'hourly job', 'ok');
+      else
+        -- a paid date changed by hand, later or earlier
+        if exists (select 1 from public.saas_periods where gym_id = g and status = 'active') then
+          update public.gym_subscriptions set current_period_end = current_period_end + make_interval(days => floor(random() * 60)::int - 20) where gym_id = g;
+          insert into t.rnd values (j, k, 'hand date', 'ok');
+        end if;
       end if;
     exception when others then
       v_err := sqlerrm;
       if v_err like 'INVARIANT%' then raise; end if;
       -- Refused before payment (with a clear message) is allowed: record it.
       if v_err !~ '^XS[0-9]{3}' then raise exception 'step % (%): unexpected error: %', j, k, v_err; end if;
+      -- The hourly job must never be refused: one refused gym stops it for every gym.
+      if a >= 0.88 and a < 0.94 then raise exception 'step % (%): the hourly job was refused: %', j, k, v_err; end if;
       insert into t.rnd values (j, k, 'refused', v_err);
     end;
     perform t.check_gym(g, 'step ' || j);
@@ -337,6 +445,37 @@ grant execute on all functions in schema t to service_role, authenticated;
 update public.saas_billing_settings set test_payments_grant_access = true;
 select t.eq(t.random_run(0.42, 30, 600), 600, 'random: 30 gyms, 600 steps, every rule held after every step');
 select t.eq(t.random_run(0.77, 20, 400) >= 0, true, 'random: second seed, 20 gyms, 400 steps');
+-- ================================================================ undo and upgrade again, after months of use
+-- Every gym as it stands (plan now, paid end, value still ahead, periods), then undo: the old code shows
+-- the same plan and paid end; then apply again: the list is exactly as before (nothing counted twice).
+create table t.snap as
+  select g.gym_id, private.saas_version_id_at(g, now()) as plan_now, private.saas_chain_end(g.gym_id) as paid_end,
+         (select coalesce(sum(private.saas_value(x)), 0) from public.saas_periods x where x.gym_id = g.gym_id and x.status = 'active') as value,
+         (select string_agg(x.id::text || x.status || x.starts_at::text || x.ends_at::text || x.plan_version_id::text, ',' order by x.id) from public.saas_periods x where x.gym_id = g.gym_id) as list
+    from public.gym_subscriptions g where exists (select 1 from public.saas_periods x where x.gym_id = g.gym_id);
+drop function t.per(text, text);
+reset role;
+\ir ../../supabase/rollback/20261224150000_paid_periods.down.sql
+select t.eq((select count(*)::int from t.snap n join public.gym_subscriptions g using (gym_id)
+              where n.paid_end is not null and g.current_period_end is distinct from n.paid_end), 0, 'undo after months of use: the old code sees the same paid end');
+select t.eq((select count(*)::int from t.snap n join public.gym_subscriptions g using (gym_id)
+              where private.saas_version_id_at(g, now()) is distinct from n.plan_now), 0, 'undo after months of use: the old code shows the same plan now');
+\ir ../../supabase/migrations/20261224150000_paid_periods.sql
+-- A fresh connection: functions compiled before see the list's new table.
+\c
+set time zone 'UTC';
+\o /dev/null
+select t.eq((select count(*)::int from t.snap n where n.list is distinct from
+              (select string_agg(x.id::text || x.status || x.starts_at::text || x.ends_at::text || x.plan_version_id::text, ',' order by x.id) from public.saas_periods x where x.gym_id = n.gym_id)), 0,
+            'applied again: every paid period exactly as before');
+select t.eq((select count(*)::int from t.snap n where n.value <>
+              (select coalesce(sum(private.saas_value(x)), 0) from public.saas_periods x where x.gym_id = n.gym_id and x.status = 'active')), 0,
+            'applied again: no money counted twice');
+select t.eq((select count(*)::int from t.snap n join public.gym_subscriptions g using (gym_id) where private.saas_version_id_at(g, now()) is distinct from n.plan_now), 0,
+            'applied again: same plan now');
+select t.eq((select count(*) from (select t.check_gym(gym_id, 'after undo and apply again') from t.snap) z) >= 0, true, 'applied again: every rule holds');
+-- and an upgrade after it uses the money once
+select t.plink('q6', 'z', 'pro', 'annual'); select t.ppay('q6', 'z'); select t.check_gym(t.id('g_q6'), 'upgrade after apply again');
 \o
 select action, count(*) as steps, count(*) filter (where result = 'upgrade') as upgrades from t.rnd group by action order by 2 desc;
 select left(result, 70) as refused_with, count(*) from t.rnd where action = 'refused' group by 1 order by 2 desc;

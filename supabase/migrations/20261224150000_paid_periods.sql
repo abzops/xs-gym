@@ -41,7 +41,9 @@ create table public.saas_periods (
   refund_excess_paise   int  not null default 0,                         -- refunded beyond what was still unused
   anchor_at             timestamptz not null,                            -- start of the unbroken run of full months
   anchor_months         int  not null default 0,                         -- months of that run before this period
-  status                text not null default 'active' check (status in ('active', 'closed', 'refunded')),
+  status                text not null default 'active' check (status in ('active', 'closed', 'refunded', 'cut')),
+  kind                  text not null default 'paid' check (kind in ('paid', 'grant')),  -- grant: days given by hand, no money
+  hand_cut              boolean not null default false,                  -- end moved earlier by hand
   closed_at             timestamptz,
   credit_out_paise      int  not null default 0 check (credit_out_paise >= 0),  -- value moved to an upgrade
   closed_by_payment     uuid references public.saas_payments (id),
@@ -52,8 +54,19 @@ alter table public.saas_periods enable row level security;
 revoke all on public.saas_periods from anon, authenticated;
 comment on table public.saas_periods is 'Paid periods per gym: the one source for plan in force, paid end, upgrade credit and pay-page dates.';
 
+-- Undone earlier and now applied again: the list comes back exactly as it was (never rebuilt from
+-- payments, which would count money moved by an upgrade twice). Payments made while it was undone
+-- are added below like any other.
+do $$ begin
+  if to_regclass('public.saas_periods_kept') is not null then
+    insert into public.saas_periods select k.* from public.saas_periods_kept k
+     where k.payment_id is null or exists (select 1 from public.saas_payments p where p.id = k.payment_id);
+    drop table public.saas_periods_kept;
+  end if;
+end $$;
+
 alter table public.saas_payments add column credit_from uuid[];
-comment on column public.saas_payments.credit_from is 'Paid periods this upgrade was quoted against; applied only if they are still the ones ahead.';
+comment on column public.saas_payments.credit_from is 'Paid periods this upgrade was quoted against (for the record; the credit is worked out again when the money arrives).';
 alter table public.gym_subscriptions add column free_plan_version_id uuid references public.saas_plan_versions (id);
 comment on column public.gym_subscriptions.free_plan_version_id is 'Plan of the trial or free access, kept while paid periods are added after it.';
 
@@ -78,12 +91,16 @@ $$;
 -- Named to run after the other row triggers that fill in state and plan.
 create trigger zz_gym_subscriptions_free_plan before insert or update on public.gym_subscriptions
   for each row execute function private.saas_free_plan_trg();
-update public.gym_subscriptions set free_plan_version_id = plan_version_id
- where state = 'TRIALING' or complimentary_until is not null;
+-- (A trial or free access that a paid plan follows keeps its own plan in prior_plan_version_id until then.)
+update public.gym_subscriptions set free_plan_version_id =
+    case when prior_plan_version_id is not null and prior_until > now() and not (complimentary_until is not null and now() < complimentary_until)
+         then prior_plan_version_id else plan_version_id end
+ where state = 'TRIALING' or complimentary_until is not null
+    or (trial_ends_at > now() and prior_plan_version_id is not null and prior_until > now());
 
 -- Today's paid periods, as they are (no date changes).
 insert into public.saas_periods (gym_id, payment_id, plan_version_id, billing_cycle, months, starts_at, ends_at, list_paise,
-  cash_paise, credit_in_paise, refund_borne_paise, refund_recorded_paise, anchor_at, anchor_months)
+  cash_paise, credit_in_paise, refund_borne_paise, refund_recorded_paise, anchor_at, anchor_months, status)
 select p.gym_id, p.id,
        coalesce(p.plan_version_id, (select id from public.saas_plan_versions where plan_id = 'launch' order by version limit 1)),
        coalesce(p.billing_cycle, case when p.months >= 12 then 'annual' else 'monthly' end), p.months,
@@ -92,9 +109,12 @@ select p.gym_id, p.id,
        greatest(coalesce(p.list_price_paise, p.amount_paise + coalesce(p.credit_paise, 0)) - coalesce(p.credit_paise, 0), 0),
        coalesce(p.credit_paise, 0),
        least(coalesce(p.refunded_paise, 0), coalesce(p.list_price_paise, p.amount_paise + coalesce(p.credit_paise, 0))),
-       coalesce(p.refunded_paise, 0), p.period_start, 0
+       coalesce(p.refunded_paise, 0), p.period_start, 0,
+       case when p.amount_paise > 0 and coalesce(p.refunded_paise, 0) >= p.amount_paise then 'refunded' else 'active' end   -- refunded in full: no time
   from public.saas_payments p
- where p.status = 'paid' and coalesce(p.grants_access, true) and p.period_start is not null and p.period_end is not null;
+ where p.status = 'paid' and coalesce(p.grants_access, true) and p.period_start is not null and p.period_end is not null
+   and not exists (select 1 from public.saas_periods x where x.payment_id = p.id);
+
 
 -- ---------------------------------------------------------------- helpers
 create function private.saas_value(x public.saas_periods) returns int language sql immutable set search_path = '' as $$
@@ -162,8 +182,10 @@ begin
       return case when s.grace_ends_at is not null and p_at < s.grace_ends_at then 'GRACE_PERIOD' else 'EXPIRED' end;
     when 'CANCELED' then
       -- Abhinand, 24 Dec: a cancelled plan gets the same 2 days to pay.
-      if s.cancel_effective_at is null or p_at < s.cancel_effective_at then return 'CANCELED'; end if;
-      return case when p_at < private.saas_extra_until(s.cancel_effective_at) then 'PAST_DUE' else 'EXPIRED' end;
+      -- Stays CANCELED (works as usual) through the 2 days, then view only. (Not PAST_DUE: the hourly
+      -- job may not move a cancelled plan there, and one refused gym would stop the job for all.)
+      if s.cancel_effective_at is null or p_at < private.saas_extra_until(s.cancel_effective_at) then return 'CANCELED'; end if;
+      return 'EXPIRED';
     else
       return 'EXPIRED';
   end case;
@@ -234,19 +256,19 @@ begin
     v_free := private.saas_trial_end(s);
   end if;
   v_u := greatest(p_at, v_free);
+  -- Paid periods still ahead (days given by hand are not money: they are kept and moved, not used as credit).
   select coalesce(array_agg(x.id order by x.starts_at), '{}') into v_ahead
-    from public.saas_periods x where x.gym_id = s.gym_id and x.status = 'active' and x.ends_at > v_u;
-  select * into v_first from public.saas_periods x where x.gym_id = s.gym_id and x.status = 'active' and x.ends_at > v_u order by x.starts_at limit 1;
+    from public.saas_periods x where x.gym_id = s.gym_id and x.status = 'active' and x.kind = 'paid' and x.ends_at > v_u;
+  select * into v_first from public.saas_periods x where x.gym_id = s.gym_id and x.status = 'active' and x.kind = 'paid' and x.ends_at > v_u order by x.starts_at limit 1;
   select pl.rank, pl.id into v_rank_new, v_plan_new from public.saas_plan_versions v join public.saas_plans pl on pl.id = v.plan_id where v.id = p_ver;
   if v_first.id is not null then
     select pl.rank, pl.id into v_rank_old, v_plan_old from public.saas_plan_versions v join public.saas_plans pl on pl.id = v.plan_id where v.id = v_first.plan_version_id;
     v_up := coalesce(v_rank_new, 0) > coalesce(v_rank_old, 0)
             or (v_plan_new = v_plan_old and p_cycle = 'annual' and v_first.billing_cycle = 'monthly');
   end if;
-  -- Applying: only against the periods it was quoted for.
-  if v_up and p_credit_from is not null and not (p_credit_from @> v_ahead and v_ahead @> p_credit_from) then
-    v_up := false;
-  end if;
+  -- Applying: the credit is worked out again from the periods ahead now (another payment or a refund
+  -- may have come in between); the cash is what was paid. Two links for the same upgrade: the second
+  -- finds the bigger plan already ahead, so it is added after the end for its cash (two values).
 
   if v_up then
     v_kind := 'upgrade';
@@ -264,8 +286,10 @@ begin
     v_cash := coalesce(p_cash, p_list);
     v_value := v_cash;
     -- End of what the gym has: paid time, trial or free access with an end date.
+    -- A trial that already ended counts too, also after the hourly job marked it EXPIRED (QA, 24 Dec).
     v_e := nullif(greatest(coalesce(private.saas_paid_end(s), '-infinity'::timestamptz),
-                           coalesce(private.saas_trial_end(s), '-infinity'::timestamptz)),
+                           coalesce(private.saas_trial_end(s), '-infinity'::timestamptz),
+                           case when s.trial_ends_at <= p_at and s.complimentary_until is null then s.trial_ends_at else '-infinity'::timestamptz end),
                   '-infinity'::timestamptz);
     if v_e is null then
       v_start := p_at; v_atpay := true;
@@ -290,7 +314,7 @@ begin
                        or (v_plan_new = v_plan_old and p_cycle = 'annual' and v_last.billing_cycle = 'monthly') then 'upgrade'
                      when v_plan_new = v_plan_old then 'renewal' else 'new' end;
     end if;
-    if v_last.id is not null and v_last.ends_at = v_start and private.saas_value(v_last) = v_last.list_paise and v_last.refund_borne_paise = 0 then
+    if v_last.id is not null and v_last.ends_at = v_start and private.saas_clean(v_last) then
       v_anchor := v_last.anchor_at; v_amonths := v_last.anchor_months + v_last.months;
     else
       v_anchor := v_start; v_amonths := 0;
@@ -306,12 +330,82 @@ begin
 end;
 $$;
 
+-- A full, untouched paid month: the next one continues its run of calendar months.
+create function private.saas_clean(x public.saas_periods) returns boolean language sql immutable set search_path = '' as $$
+  select x.kind = 'paid' and not x.hand_cut and x.refund_borne_paise = 0 and private.saas_value(x) = x.list_paise;
+$$;
+
+-- Lays the active periods from p_after on end to end again from p_cursor, with calendar months
+-- (after a refund took days out: 15 Jan, then 15 Feb, then 15 Mar, never 18 Mar).
+create function private.saas_relay(p_gym uuid, p_after timestamptz, p_cursor timestamptz, p_skip uuid default null)
+returns void language plpgsql security definer set search_path = '' as $$
+declare x public.saas_periods; prev public.saas_periods; cur timestamptz := p_cursor; v_anchor timestamptz; v_am int; v_full timestamptz; v_end timestamptz;
+begin
+  select * into prev from public.saas_periods where gym_id = p_gym and status = 'active' and ends_at = p_cursor and id is distinct from p_skip
+   order by starts_at desc limit 1;
+  for x in select * from public.saas_periods where gym_id = p_gym and status = 'active' and starts_at >= p_after and id is distinct from p_skip
+            order by starts_at, ends_at loop
+    if x.kind = 'grant' or x.hand_cut then
+      v_anchor := cur; v_am := 0; v_end := cur + (x.ends_at - x.starts_at);
+    else
+      if prev.id is not null and prev.ends_at = cur and private.saas_clean(prev) then
+        v_anchor := prev.anchor_at; v_am := prev.anchor_months + prev.months;
+      else
+        v_anchor := cur; v_am := 0;
+      end if;
+      v_full := private.saas_add_months(v_anchor, v_am + x.months);
+      v_end := case when private.saas_value(x) = x.list_paise then v_full
+                    else cur + (v_full - cur) * (private.saas_value(x)::float8 / x.list_paise) end;
+    end if;
+    update public.saas_periods set starts_at = cur, ends_at = v_end, anchor_at = v_anchor, anchor_months = v_am where id = x.id
+      returning * into prev;
+    cur := v_end;
+  end loop;
+end;
+$$;
+
+-- The paid end moved by hand (admin page, "set expired", or straight in the table): later days are
+-- given as a period of their own (no money), earlier means the periods after it are cut there.
+create function private.saas_hand_end(p_gym uuid, p_end timestamptz) returns void language plpgsql security definer set search_path = '' as $$
+declare v_chain timestamptz := private.saas_chain_end(p_gym); v_last public.saas_periods;
+begin
+  if v_chain is null or p_end is null or p_end = v_chain then return; end if;
+  if p_end > v_chain then
+    select * into v_last from public.saas_periods where gym_id = p_gym and status = 'active' order by ends_at desc limit 1;
+    if v_last.kind = 'grant' then
+      update public.saas_periods set ends_at = p_end where id = v_last.id;
+    else
+      insert into public.saas_periods (gym_id, payment_id, plan_version_id, billing_cycle, months, starts_at, ends_at, list_paise, cash_paise, anchor_at, kind)
+      values (p_gym, null, v_last.plan_version_id, v_last.billing_cycle, 1, v_chain, p_end, 1, 0, v_chain, 'grant');
+    end if;
+  else
+    update public.saas_periods set status = 'cut', closed_at = now() where gym_id = p_gym and status = 'active' and starts_at >= p_end;
+    update public.saas_periods set ends_at = p_end, hand_cut = true where gym_id = p_gym and status = 'active' and ends_at > p_end;
+  end if;
+end;
+$$;
+
 -- Keeps the subscription's summary fields in step with the list.
 create function private.saas_sync(p_gym uuid) returns void language plpgsql security definer set search_path = '' as $$
-declare v_last public.saas_periods; v_cur public.saas_periods;
+declare v_last public.saas_periods; v_cur public.saas_periods; s public.gym_subscriptions; v_to text;
 begin
   select * into v_last from public.saas_periods where gym_id = p_gym and status = 'active' order by ends_at desc limit 1;
-  if v_last.id is null then return; end if;
+  if v_last.id is null then
+    -- No paid time left (the only payment refunded in full): back to the trial's dates, or view only.
+    select * into s from public.gym_subscriptions where gym_id = p_gym for update;
+    if s.complimentary_until is not null or s.state not in ('ACTIVE', 'PAST_DUE', 'GRACE_PERIOD')
+       or not exists (select 1 from public.saas_periods where gym_id = p_gym) then return; end if;
+    v_to := case when s.trial_ends_at is not null then 'TRIALING' else 'EXPIRED' end;
+    perform set_config('xs.period_sync', 'on', true);
+    update public.gym_subscriptions set current_period_end = null, current_period_start = null, state = v_to,
+      plan_version_id = coalesce(free_plan_version_id, plan_version_id), prior_plan_version_id = null, prior_until = null,
+      past_due_since = null, grace_ends_at = null, updated_at = now()
+     where gym_id = p_gym;
+    perform set_config('xs.period_sync', 'off', true);
+    insert into public.saas_subscription_events (gym_id, event, from_state, to_state, source, details)
+    values (p_gym, 'payment.refunded_all', s.state, v_to, 'system', jsonb_build_object('trial_ends_at', s.trial_ends_at));
+    return;
+  end if;
   select * into v_cur from public.saas_periods where gym_id = p_gym and status = 'active' and ends_at > now() order by starts_at limit 1;
   perform set_config('xs.period_sync', 'on', true);
   update public.gym_subscriptions set
@@ -325,18 +419,13 @@ begin
 end;
 $$;
 
--- When the paid end is moved by hand (admin "set expired", or a test moving time), the paid periods
--- move with it, so the list and the summary never disagree.
+-- When the paid end is moved by hand (admin "set expired", or straight in the table), the list follows
+-- (QA, 24 Dec: an upgrade must not undo a date given by hand, and a date moved back stays back).
 create function private.saas_period_end_moved() returns trigger language plpgsql security definer set search_path = '' as $$
-declare v_chain timestamptz; v_shift interval;
 begin
   if coalesce(current_setting('xs.period_sync', true), 'off') = 'on' then return new; end if;
   if new.current_period_end is null or new.current_period_end is not distinct from old.current_period_end then return new; end if;
-  v_chain := private.saas_chain_end(new.gym_id);
-  if v_chain is null then return new; end if;
-  v_shift := new.current_period_end - v_chain;
-  update public.saas_periods set starts_at = starts_at + v_shift, ends_at = ends_at + v_shift, anchor_at = anchor_at + v_shift
-   where gym_id = new.gym_id and status = 'active';
+  perform private.saas_hand_end(new.gym_id, new.current_period_end);
   return new;
 end;
 $$;
@@ -345,7 +434,7 @@ create trigger gym_subscriptions_period_end_moved before update of current_perio
 
 -- A refund takes its value and its days away; later periods move earlier.
 create function private.saas_period_refund(p_payment uuid) returns void language plpgsql security definer set search_path = '' as $$
-declare per public.saas_periods; tgt public.saas_periods; v_ref int; v_amt int; d int; v_old int; v_take int; v_newend timestamptz; v_oldend timestamptz; v_shift interval;
+declare per public.saas_periods; tgt public.saas_periods; v_ref int; v_amt int; d int; v_old int; v_take int; v_newend timestamptz; v_oldend timestamptz;
 begin
   select refunded_paise, amount_paise into v_ref, v_amt from public.saas_payments where id = p_payment;
   select * into per from public.saas_periods where payment_id = p_payment for update;
@@ -371,12 +460,11 @@ begin
   if v_take <= 0 then return; end if;
   v_oldend := tgt.ends_at;
   v_newend := tgt.starts_at + (tgt.ends_at - tgt.starts_at) * ((v_old - v_take)::float8 / v_old);
-  v_shift := v_newend - v_oldend;
   update public.saas_periods set refund_borne_paise = refund_borne_paise + v_take, ends_at = v_newend,
          status = case when v_old - v_take = 0 then 'refunded' else status end
    where id = tgt.id;
-  update public.saas_periods set starts_at = starts_at + v_shift, ends_at = ends_at + v_shift, anchor_at = anchor_at + v_shift
-   where gym_id = tgt.gym_id and status = 'active' and id <> tgt.id and starts_at >= v_oldend;
+  -- Later periods move up to the new end, each a full calendar month again.
+  perform private.saas_relay(tgt.gym_id, v_oldend, v_newend, tgt.id);
   perform private.saas_sync(tgt.gym_id);
 end;
 $$;
@@ -397,7 +485,57 @@ $$;
 
 revoke all on function private.saas_trial_end(public.gym_subscriptions), private.saas_value(public.saas_periods), private.saas_ahead(public.saas_periods, timestamptz),
   private.saas_chain_end(uuid), private.saas_plan_payment(public.gym_subscriptions, uuid, text, int, int, timestamptz, uuid[], int),
-  private.saas_sync(uuid), private.saas_period_refund(uuid) from public, anon, authenticated;
+  private.saas_sync(uuid), private.saas_period_refund(uuid), private.saas_clean(public.saas_periods),
+  private.saas_relay(uuid, timestamptz, timestamptz, uuid), private.saas_hand_end(uuid, timestamptz) from public, anon, authenticated;
+
+-- Cancelling during the 2 extra days does not start them again (QA small point 1): access ends at the
+-- end that already passed, so the same pay-by date stays.
+create or replace function public.cancel_subscription(p_gym uuid, p_reason text default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare s public.gym_subscriptions; eff text; v_at timestamptz;
+begin
+  perform private.require_billing(p_gym);
+  select * into s from public.gym_subscriptions where gym_id = p_gym for update;
+  eff := private.saas_effective_state(s);
+  if s.complimentary_until is not null and now() < s.complimentary_until then
+    raise exception 'XS409: complimentary access has nothing to cancel' using errcode = 'P0001';
+  end if;
+  if eff not in ('TRIALING', 'ACTIVE', 'PAST_DUE', 'GRACE_PERIOD') then
+    raise exception 'XS409: there is nothing to cancel' using errcode = 'P0001';
+  end if;
+  v_at := case when eff = 'TRIALING' then s.trial_ends_at
+               else coalesce(private.saas_paid_end(s), private.saas_trial_end(s), s.trial_ends_at, now()) end;
+  if eff <> s.state then perform private.saas_set_state(p_gym, eff, 'state.refreshed', 'system', '{}'::jsonb); end if;
+  update public.gym_subscriptions set canceled_at = now(), cancel_effective_at = v_at,
+         cancel_from_state = case when eff = 'TRIALING' or (eff = 'PAST_DUE' and private.saas_paid_end(s) is null) then 'TRIALING' else eff end,
+         cancel_reason = left(nullif(btrim(p_reason), ''), 300), updated_at = now() where gym_id = p_gym;
+  perform private.saas_set_state(p_gym, 'CANCELED', 'subscription.cancelled', 'owner',
+    jsonb_build_object('effective_at', v_at, 'reason', left(nullif(btrim(p_reason), ''), 300)));
+  return jsonb_build_object('cancelled', true, 'access_until', v_at);
+end;
+$$;
+
+-- Admin "set plan" applies to a paying gym too (QA, 24 Dec): the plan of the time it has now and
+-- ahead changes; the money and dates stay.
+create or replace function public.admin_set_plan(p_gym uuid, p_version uuid, p_reason text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare b jsonb; v_reason text := private.require_reason(p_reason);
+begin
+  perform private.require_platform('admin');
+  if not exists (select 1 from public.saas_plan_versions where id = p_version) then raise exception 'XS422: unknown plan version' using errcode = '22023'; end if;
+  b := private.admin_sub_snapshot(p_gym);
+  update public.saas_periods set plan_version_id = p_version where gym_id = p_gym and status = 'active' and ends_at > now();
+  perform set_config('xs.period_sync', 'on', true);
+  update public.gym_subscriptions set plan_version_id = p_version,
+         free_plan_version_id = case when free_plan_version_id is not null then p_version end, updated_at = now() where gym_id = p_gym;
+  perform set_config('xs.period_sync', 'off', true);
+  if not found then raise exception 'XS404: gym not found' using errcode = 'P0001'; end if;
+  perform private.saas_set_state(p_gym, (select state from public.gym_subscriptions where gym_id = p_gym), 'plan.set_by_admin', 'admin',
+    jsonb_build_object('version', p_version, 'reason', v_reason));
+  perform private.admin_log('plan.set', 'gym', p_gym::text, v_reason, b, private.admin_sub_snapshot(p_gym));
+  return private.admin_sub_snapshot(p_gym);
+end;
+$$;
 
 -- ---------------------------------------------------------------- pay page, payment, entitlements
 create or replace function public.prepare_saas_checkout(p_gym uuid, p_plan text, p_cycle text)
@@ -551,6 +689,14 @@ begin
       cash_paise, credit_in_paise, anchor_at, anchor_months)
     values (p.gym_id, p.id, v_ver, v_cycle, p.months, v_from, v_to, v_list, (r->>'cash')::int, (r->>'credit')::int,
       (r->>'anchor_at')::timestamptz, (r->>'anchor_months')::int);
+    if v_kind = 'upgrade' and v_from < v_to then
+      -- Days given by hand that lay ahead are kept: they follow the new period (QA, 24 Dec).
+      insert into public.saas_periods (gym_id, payment_id, plan_version_id, billing_cycle, months, starts_at, ends_at, list_paise, cash_paise, anchor_at, kind)
+      select gym_id, null, plan_version_id, billing_cycle, months, v_from, ends_at, 1, 0, v_from, 'grant'
+        from public.saas_periods where gym_id = p.gym_id and status = 'active' and kind = 'grant' and starts_at < v_from and ends_at > v_from;
+      update public.saas_periods set ends_at = v_from where gym_id = p.gym_id and status = 'active' and kind = 'grant' and starts_at < v_from and ends_at > v_from;
+      perform private.saas_relay(p.gym_id, v_from, v_to, (select id from public.saas_periods where payment_id = p.id));
+    end if;
     -- EXPIRED/CANCELED/… → ACTIVE (validated); ACTIVE → ACTIVE is a renewal event.
     perform private.saas_set_state(p.gym_id, 'ACTIVE', 'payment.applied', 'gateway',
       jsonb_build_object('saas_payment_id', p.id, 'kind', v_kind, 'amount_paise', p.amount_paise, 'mode', p.mode,
@@ -628,7 +774,17 @@ begin
 end;
 $$;
 
--- Paid periods that already exist are summarised once.
-do $$ declare g uuid; begin
-  for g in select distinct gym_id from public.saas_periods loop perform private.saas_sync(g); end loop;
+-- Paid dates changed by hand before this release are kept as they are (QA, 24 Dec: check live gyms
+-- whose paid date differs from their last payment's end); refunds recorded while this was undone are
+-- taken off; then each gym's summary is written from the list.
+do $$ declare g record; p uuid; begin
+  for g in select s.gym_id, s.current_period_end from public.gym_subscriptions s
+            where s.current_period_end is not null and exists (select 1 from public.saas_periods x where x.gym_id = s.gym_id and x.status = 'active') loop
+    perform private.saas_hand_end(g.gym_id, g.current_period_end);
+  end loop;
+  for p in select x.payment_id from public.saas_periods x join public.saas_payments y on y.id = x.payment_id
+            where coalesce(y.refunded_paise, 0) > 0 and x.status <> 'refunded' loop
+    perform private.saas_period_refund(p);
+  end loop;
+  for g in select distinct gym_id from public.saas_periods where status = 'active' loop perform private.saas_sync(g.gym_id); end loop;
 end $$;

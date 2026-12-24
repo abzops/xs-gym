@@ -1,5 +1,24 @@
 -- Undo 20261224150000_paid_periods: back to the plan-end rule's own money code (20261224090000).
--- Payments keep their stored dates; the list of paid periods is removed.
+-- Payments keep their stored dates. The list of paid periods is kept aside (saas_periods_kept), so
+-- applying the migration again brings it back exactly, never rebuilt from payments (which would
+-- count money moved by an upgrade twice).
+
+-- The old code reads the plan from the subscription: the plan in force now stays in force until the
+-- first period paid ahead with another plan starts (prior_plan_version_id / prior_until), as before.
+-- While free access runs the old code uses plan_version_id for it, so that is the free plan then.
+drop trigger gym_subscriptions_period_end_moved on public.gym_subscriptions;
+update public.gym_subscriptions s set
+    plan_version_id = case when v.free_now or v.next_start is null then v.now_plan else s.plan_version_id end,
+    prior_plan_version_id = case when v.free_now or v.next_start is null then null else v.now_plan end,
+    prior_until = case when v.free_now or v.next_start is null then null else v.next_start end,
+    current_period_start = case when v.free_now or v.next_start is null then s.current_period_start else v.next_start end
+  from (select g.gym_id, private.saas_version_id_at(g, now()) as now_plan,
+               g.complimentary_until is not null and now() < g.complimentary_until as free_now,
+               (select min(x.starts_at) from public.saas_periods x where x.gym_id = g.gym_id and x.status = 'active' and x.starts_at > now()
+                  and x.plan_version_id is distinct from private.saas_version_id_at(g, now())) as next_start
+          from public.gym_subscriptions g) v
+ where v.gym_id = s.gym_id and (v.now_plan is distinct from s.plan_version_id or v.next_start is not null);
+
 create or replace function public.apply_saas_payment(p_link_id text, p_payment_id text, p_amount_paise int, p_paid_at timestamptz default null)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -350,10 +369,54 @@ begin
 end;
 $$;
 
+create or replace function public.cancel_subscription(p_gym uuid, p_reason text default null)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare s public.gym_subscriptions; eff text; v_at timestamptz;
+begin
+  perform private.require_billing(p_gym);
+  select * into s from public.gym_subscriptions where gym_id = p_gym for update;
+  eff := private.saas_effective_state(s);
+  if s.complimentary_until is not null and now() < s.complimentary_until then
+    raise exception 'XS409: complimentary access has nothing to cancel' using errcode = 'P0001';
+  end if;
+  if eff not in ('TRIALING', 'ACTIVE', 'PAST_DUE', 'GRACE_PERIOD') then
+    raise exception 'XS409: there is nothing to cancel' using errcode = 'P0001';
+  end if;
+  v_at := case eff when 'TRIALING' then s.trial_ends_at
+                   when 'ACTIVE' then s.current_period_end
+                   else now() end;
+  -- bring a stale stored state up to date first (e.g. ACTIVE that is really PAST_DUE)
+  if eff <> s.state then perform private.saas_set_state(p_gym, eff, 'state.refreshed', 'system', '{}'::jsonb); end if;
+  update public.gym_subscriptions set canceled_at = now(), cancel_effective_at = v_at, cancel_from_state = eff,
+         cancel_reason = left(nullif(btrim(p_reason), ''), 300), updated_at = now() where gym_id = p_gym;
+  perform private.saas_set_state(p_gym, 'CANCELED', 'subscription.cancelled', 'owner',
+    jsonb_build_object('effective_at', v_at, 'reason', left(nullif(btrim(p_reason), ''), 300)));
+  return jsonb_build_object('cancelled', true, 'access_until', v_at);
+end;
+$$;
+
+create or replace function public.admin_set_plan(p_gym uuid, p_version uuid, p_reason text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare b jsonb; v_reason text := private.require_reason(p_reason);
+begin
+  perform private.require_platform('admin');
+  if not exists (select 1 from public.saas_plan_versions where id = p_version) then raise exception 'XS422: unknown plan version' using errcode = '22023'; end if;
+  b := private.admin_sub_snapshot(p_gym);
+  update public.gym_subscriptions set plan_version_id = p_version, updated_at = now() where gym_id = p_gym;
+  if not found then raise exception 'XS404: gym not found' using errcode = 'P0001'; end if;
+  perform private.saas_set_state(p_gym, (select state from public.gym_subscriptions where gym_id = p_gym), 'plan.set_by_admin', 'admin',
+    jsonb_build_object('version', p_version, 'reason', v_reason));
+  perform private.admin_log('plan.set', 'gym', p_gym::text, v_reason, b, private.admin_sub_snapshot(p_gym));
+  return private.admin_sub_snapshot(p_gym);
+end;
+$$;
+
 drop function private.saas_period_refund(uuid);
-drop trigger gym_subscriptions_period_end_moved on public.gym_subscriptions;
 drop function private.saas_period_end_moved();
 drop function private.saas_sync(uuid);
+drop function private.saas_relay(uuid, timestamptz, timestamptz, uuid);
+drop function private.saas_hand_end(uuid, timestamptz);
+drop function private.saas_clean(public.saas_periods);
 drop function private.saas_plan_payment(public.gym_subscriptions, uuid, text, int, int, timestamptz, uuid[], int);
 drop function private.saas_ahead(public.saas_periods, timestamptz);
 drop function private.saas_value(public.saas_periods);
@@ -363,4 +426,9 @@ drop trigger zz_gym_subscriptions_free_plan on public.gym_subscriptions;
 drop function private.saas_free_plan_trg();
 alter table public.gym_subscriptions drop column free_plan_version_id;
 alter table public.saas_payments drop column credit_from;
+drop table if exists public.saas_periods_kept;
+create table public.saas_periods_kept as select * from public.saas_periods;
+alter table public.saas_periods_kept enable row level security;
+revoke all on public.saas_periods_kept from anon, authenticated;
+comment on table public.saas_periods_kept is 'Paid periods kept aside by the undo of 20261224150000; applying it again restores them.';
 drop table public.saas_periods;

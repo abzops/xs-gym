@@ -137,7 +137,7 @@ function EnquirySheet({ enquiry, onClose }: { enquiry: Enquiry | null; onClose: 
           </select>
         </Field>
         <div className="grid-2">
-          <Field label="Interested in"><input className="input" value={interest} onChange={(e) => setInterest(e.target.value)} placeholder="e.g. Monthly, weight loss" /></Field>
+          <Field label="Interested in"><input className="input" value={interest} onChange={(e) => setInterest(e.target.value)} placeholder="e.g. Weight loss" /></Field>
           <Field label="Follow up on"><input className="input" type="date" value={follow} min={today} onChange={(e) => setFollow(e.target.value)} /></Field>
         </div>
         {enquiry && !closedAlready && (

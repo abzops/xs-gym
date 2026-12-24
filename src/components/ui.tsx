@@ -49,7 +49,7 @@ const sheetHistory = (() => {
   };
 })();
 
-export function Sheet({ title, onClose, onClosing, children, instant = false }: { title: string; onClose: () => void; onClosing?: () => void; children: ReactNode; instant?: boolean }) {
+export function Sheet({ title, onClose, onClosing, children, instant = false, closeLabel = 'Close' }: { title: string; onClose: () => void; onClosing?: () => void; children: ReactNode; instant?: boolean; closeLabel?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const backdrop = useRef<HTMLDivElement>(null);
   const [closing, setClosing] = useState(false);
@@ -161,7 +161,7 @@ export function Sheet({ title, onClose, onClosing, children, instant = false }: 
           <span className="handle" aria-hidden />
           <div className="sheet-head">
             <h2>{title}</h2>
-            <button className="btn ghost icon-btn" onClick={() => close()} aria-label="Close" data-close>
+            <button className="btn ghost icon-btn" onClick={() => close()} aria-label={closeLabel} data-close>
               <X size={20} />
             </button>
           </div>
