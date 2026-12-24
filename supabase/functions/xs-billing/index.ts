@@ -108,7 +108,7 @@ type Prepared = {
   price_code: string; label: string; months: number; amount_paise: number;
   plan_id?: string; plan_name?: string; plan_version_id?: string; provisional?: boolean; cycle?: 'monthly' | 'annual';
   kind?: 'new' | 'renewal' | 'upgrade'; list_price_paise?: number; credit_paise?: number; period_start?: string; period_end?: string; starts_at_payment?: boolean;
-  bonus_seconds?: number; quote_valid_until?: string | null;
+  bonus_seconds?: number; quote_valid_until?: string | null; credit_from?: string[];
 };
 
 async function start(b: Record<string, unknown>, token: string) {
@@ -157,6 +157,7 @@ async function start(b: Record<string, unknown>, token: string) {
       ...(tiered ? {
         plan_version_id: p.plan_version_id, billing_cycle: p.cycle, kind: p.kind,
         list_price_paise: p.list_price_paise, credit_paise: p.credit_paise ?? 0, bonus_seconds: Math.max(0, Math.floor(p.bonus_seconds ?? 0)),
+        credit_from: Array.isArray(p.credit_from) ? p.credit_from : [],
       } : {}),
     }),
   }) as Array<{ id: string }>;

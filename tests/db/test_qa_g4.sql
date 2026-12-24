@@ -22,10 +22,14 @@ begin
     list_price_paise, credit_paise, status, paid_at, period_start, period_end, grants_access)
   values (t.id('g_' || p_k), case p_cycle when 'annual' then 'yearly' else 'monthly' end, case p_cycle when 'annual' then 12 else 1 end, amt, t.id('u_' || p_k), 'plink_qa_' || p_k || '_' || p_tag, 'test', v, p_cycle, 'new',
     amt, 0, 'paid', p_start, p_start, p_end, true);
+  insert into public.saas_periods (gym_id, payment_id, plan_version_id, billing_cycle, months, starts_at, ends_at, list_paise, cash_paise, anchor_at)
+  select gym_id, id, v, p_cycle, months, p_start, p_end, amt, amt, p_start from public.saas_payments where link_id = 'plink_qa_' || p_k || '_' || p_tag;
+  perform set_config('xs.period_sync', 'on', true);
   update public.gym_subscriptions set state = 'ACTIVE', plan_version_id = v, billing_cycle = p_cycle, trial_eligible = false,
     current_period_start = coalesce(least(current_period_start, p_start), p_start), current_period_end = greatest(coalesce(current_period_end, p_end), p_end),
     complimentary_until = null, prior_plan_version_id = null, prior_until = null
    where gym_id = t.id('g_' || p_k);
+  perform set_config('xs.period_sync', 'off', true);
 end $$;
 create function t.plan_now(p_gym uuid) returns text language sql security definer as $$ select (private.saas_version(p_gym)).plan_id $$;
 create function t.quote(p_k text, p_plan text, p_cycle text) returns jsonb language plpgsql security definer as $$

@@ -77,7 +77,7 @@ select t.eq((select count(*) from public.audit_logs where gym_id = t.id('gymC') 
 
 -- Ended subscription: owner can still prepare a payment, and paying restarts from now
 -- Period ended long enough ago to be past the reminder and grace days
-update public.gym_subscriptions set current_period_start = now() - interval '60 days', current_period_end = now() - interval '30 days' where gym_id = t.id('gymC');
+update public.gym_subscriptions set trial_ends_at = now() - interval '60 days', current_period_start = now() - interval '60 days', current_period_end = now() - interval '30 days' where gym_id = t.id('gymC');
 set role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d1', false);
 select t.fails($$select public.create_member(t.id('gymC'), 'Late', '9000000077')$$, 'XS402', 'billing: ended subscription is read-only');
@@ -89,8 +89,9 @@ insert into public.saas_payments (gym_id, price_code, months, amount_paise, crea
 set role service_role;
 select public.apply_saas_payment('plink_test_2', 'pay_2', 499000);
 reset role;
-select t.eq((select paid_until between now() + interval '12 months' - interval '1 minute' and now() + interval '12 months'
-             from public.gym_subscriptions where gym_id = t.id('gymC')), true, 'billing: ended gym restarts from now');
+-- Abhinand, 24 Dec: paid after view-only began → from the payment time less the 2 extra days already used
+select t.eq((select paid_until between now() - interval '2 days' + interval '12 months' - interval '1 minute' and now() - interval '2 days' + interval '12 months'
+             from public.gym_subscriptions where gym_id = t.id('gymC')), true, 'billing: ended gym restarts from payment less 2 used days');
 set role authenticated;
 select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000d2', false);
 select t.eq((select count(*) from public.saas_payments)::int, 0, 'billing: manager cannot see payments');
