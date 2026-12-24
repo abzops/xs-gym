@@ -88,6 +88,8 @@ export type CheckoutQuote = {
   gst_status: string; prices_include_gst: boolean;
   /** The period starts when the money arrives (shown as 'starts when you pay'). */
   starts_at_payment?: boolean;
+  /** Unused paid days worth more than the price: their value, and the extra days added to the new period. */
+  carry_paise?: number; bonus_days?: number; quote_valid_until?: string | null;
 };
 export const quoteCheckout = (gymId: string, plan: string, cycle: Cycle) =>
   rpc<CheckoutQuote>('prepare_saas_checkout', { p_gym: gymId, p_plan: plan, p_cycle: cycle });

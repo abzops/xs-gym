@@ -23,6 +23,7 @@ export const BILLING_WORDS = {
     opening: 'Opening Razorpay…',
     next: "Next: pay by UPI, card or net banking on Razorpay's page. Then you come back here.",
     tickFirst: 'Tick the box above to pay',
+    carry: (amount: string, days: number, plan: string) => `Your unused ${amount} becomes ${days} extra days of ${plan}.`,
     month: (months: number) : string => (months >= 12 ? '12 months' : '1 month'),
     // back from Razorpay
     checking: 'Checking your payment…',
@@ -59,6 +60,7 @@ export const BILLING_WORDS = {
     opening: 'Razorpay തുറക്കുന്നു…',
     next: 'അടുത്തത് Razorpay പേജ്: UPI, കാർഡ്, നെറ്റ് ബാങ്കിങ്. അതു കഴിഞ്ഞ് ഇവിടേക്ക് തിരിച്ചുവരും.',
     tickFirst: 'പണം അടയ്ക്കാൻ മുകളിലെ ബോക്സിൽ ടിക് ചെയ്യൂ',
+    carry: (amount: string, days: number, plan: string) => `ബാക്കിയുള്ള ${amount}, ${plan}-ന്റെ ${days} അധിക ദിവസങ്ങളായി ചേർക്കും.`,
     month: (months: number) : string => (months >= 12 ? '12 മാസം' : '1 മാസം'),
     checking: 'പേയ്‌മെന്റ് നോക്കുന്നു…',
     notConfirmedTitle: 'പണം ഇതുവരെ കിട്ടിയിട്ടില്ല.',

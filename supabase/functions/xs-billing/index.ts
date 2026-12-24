@@ -87,6 +87,19 @@ function safeReturnUrl(raw: unknown): URL {
   return u;
 }
 
+/**
+ * When the Razorpay page closes: in an hour, or when the shown dates stop holding (the end of the old
+ * period's last extra day), whichever is first. Razorpay needs at least 15 minutes, so a link made in the
+ * last 16 minutes of that day keeps 16 minutes; a payment after midnight is then worked out by the rule
+ * for payments after view-only began (starts at the payment time).
+ */
+export function linkExpiry(validUntil: string | null | undefined, now = Date.now()): number {
+  const hour = Math.floor(now / 1000) + 60 * 60;
+  const until = validUntil ? Math.floor(Date.parse(validUntil) / 1000) : NaN;
+  if (!Number.isFinite(until)) return hour;
+  return Math.max(Math.floor(now / 1000) + 16 * 60, Math.min(hour, until));
+}
+
 /** Largest upgrade-credit change between the pay page and the link (the credit shrinks every second). */
 const MAX_CREDIT_DRIFT_PAISE = 100;
 
@@ -95,6 +108,7 @@ type Prepared = {
   price_code: string; label: string; months: number; amount_paise: number;
   plan_id?: string; plan_name?: string; plan_version_id?: string; provisional?: boolean; cycle?: 'monthly' | 'annual';
   kind?: 'new' | 'renewal' | 'upgrade'; list_price_paise?: number; credit_paise?: number; period_start?: string; period_end?: string; starts_at_payment?: boolean;
+  bonus_seconds?: number; quote_valid_until?: string | null;
 };
 
 async function start(b: Record<string, unknown>, token: string) {
@@ -142,7 +156,7 @@ async function start(b: Record<string, unknown>, token: string) {
       gym_id: gym, price_code: p.price_code, months: p.months, amount_paise: p.amount_paise, created_by: p.user_id, mode,
       ...(tiered ? {
         plan_version_id: p.plan_version_id, billing_cycle: p.cycle, kind: p.kind,
-        list_price_paise: p.list_price_paise, credit_paise: p.credit_paise ?? 0,
+        list_price_paise: p.list_price_paise, credit_paise: p.credit_paise ?? 0, bonus_seconds: Math.max(0, Math.floor(p.bonus_seconds ?? 0)),
       } : {}),
     }),
   }) as Array<{ id: string }>;
@@ -162,7 +176,7 @@ async function start(b: Record<string, unknown>, token: string) {
       ...(/^\+?\d{10,13}$/.test(contact) ? { contact } : {}),
     },
     notify: { sms: false, email: false }, reminder_enable: false,
-    expire_by: Math.floor(Date.now() / 1000) + 60 * 60,
+    expire_by: linkExpiry(p.quote_valid_until),
     notes: {
       product: 'xs-gym', gym_id: gym, saas_payment_id: row.id,
       plan: tiered ? `${p.plan_id}:${p.cycle}` : p.price_code, kind: p.kind ?? 'legacy',

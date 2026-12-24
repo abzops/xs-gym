@@ -91,7 +91,8 @@ export function BillingPage() {
     if (!price) return <button className="btn block" disabled>Not sold {cycle === 'monthly' ? 'monthly' : 'yearly'}</button>;
     let label = w.choose(p.name, formatINR(price));
     if (paidPeriod && ent.plan_id === p.id && ent.billing_cycle === cycle) label = 'Pay for next period';
-    else if (paidPeriod && (rankOf(p.id) < rankOf(ent.plan_id) || (p.id === ent.plan_id && cycle === 'monthly' && ent.billing_cycle === 'annual'))) label = `Switch at period end`;
+    // While the plan still runs a smaller plan waits for its end; in the 2 days after the end it is just chosen and paid.
+    else if (paidPeriod && ent.effective_state === 'ACTIVE' && (rankOf(p.id) < rankOf(ent.plan_id) || (p.id === ent.plan_id && cycle === 'monthly' && ent.billing_cycle === 'annual'))) label = `Switch at period end`;
     else if (paidPeriod) label = `Upgrade to ${p.name}`;
     return <button className={`btn block plan-go ${p.id === 'growth' ? 'primary' : ''}`} onClick={() => setChoice(p)}>{label}</button>;
   };
@@ -329,6 +330,7 @@ function CheckoutSheet({ lang, plan, cycle, onClose, onScheduled }: { lang: Lang
             <div className="pay-row"><dt>{w.starts}</dt><dd>{q.starts_at_payment ? w.startsWhenYouPay : periodStart(q.period_start, lang)}</dd></div>
             <div className="pay-row"><dt>{w.ends}</dt><dd>{q.starts_at_payment ? w.endsAfter(q.months) : periodEnd(q.period_end, q.period_start, lang)}</dd></div>
           </dl>
+          {!!q.carry_paise && !!q.bonus_days && <Notice tone="ok"><span data-testid="carry-line">{w.carry(formatINR(q.carry_paise), q.bonus_days, plan.name)}</span></Notice>}
           <p className="terms">{w.noRenew}</p>
           {pay.error && <Notice tone="bad">{errorMessage(pay.error)}</Notice>}
           {/* Pay stays at the bottom of the sheet (fix 9). */}

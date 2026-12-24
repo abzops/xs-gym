@@ -58,8 +58,9 @@ exactly those terms).
 `gym_subscriptions.state` with validated transitions (`private.saas_transition_ok`):
 
 ```
-TRIALING ──pay──► ACTIVE ──period ends──► PAST_DUE ──3 days──► EXPIRED
-(GRACE_PERIOD exists for a later setting; grace_days is 0, so the total is 3 extra days — Abhinand, 23 Dec 2026.
+TRIALING ──pay──► ACTIVE ──period ends──► PAST_DUE ──2 days──► EXPIRED   (a trial: TRIALING ──ends──► 2 days ──► EXPIRED)
+(The extra days are one setting, `past_due_days` = 2, for every trial, paid plan and free access with an end date — Abhinand, 24 Dec 2026.
+ The last day ends 23:59 India time. GRACE_PERIOD exists for a later setting; grace_days stays 0.
  A gym's own member grace days, gyms.grace_days, are a different setting.)
    │                 │  ▲                     │                      │                      │
    │cancel           │  └──────── pay ────────┴──────────────────────┘◄────── pay ───────────┘
