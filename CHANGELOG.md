@@ -48,6 +48,12 @@ Versions follow semantic versioning from the first app release.
 - The phone Back gesture closes the open sheet instead of leaving the page; closing a sheet with X leaves no extra history step.
 - A sheet keeps the keyboard and the field being typed in when the page behind it refreshes.
 - A tap that lands on the backdrop in the first moment after opening no longer closes the sheet.
+### Security — XS AI privacy (23 Dec 2026)
+
+- XS AI no longer sends members', enquiries' or staff's phone, email, gender, birthday, address, emergency
+  contact, payment references or notes to outside AI providers. Read tools use allow-lists; a deep filter
+  and a final mask on the request body back them up. Typed phones and emails become placeholders and are
+  restored on our server, so "Add member Anu 9876543210" still works.
 
 ### Fixed — Razorpay test mode can no longer give a real gym paid time (19 Nov 2026)
 
