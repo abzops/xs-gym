@@ -43,6 +43,9 @@ const post = (body, token = 'owner-jwt') => billing(new Request('https://x.inval
   body: JSON.stringify(body),
 }));
 const { LEGAL } = await import('../../supabase/functions/_shared/legal.ts');
+// Terms point 8 is the 2-day rule of 24 Dec (legal drafts point 8), not the old 3 extra days.
+check('Terms point 8: the 2-day rule, also after cancelling', LEGAL.terms.includes('After the end you have 2 more days to pay')
+  && LEGAL.terms.includes('less the 2 days you already used') && LEGAL.terms.includes('This is the same if you cancelled.') && !/3 extra days/.test(LEGAL.terms));
 const start = { action: 'start', gym_id: GYM, plan: 'growth', cycle: 'monthly', return_url: 'https://gym.xelorsoft.com/g/iron/settings', terms_version: LEGAL.version };
 const ACCEPT = '55555555-5555-4555-8555-555555555555';
 
