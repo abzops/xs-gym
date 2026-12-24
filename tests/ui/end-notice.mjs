@@ -78,6 +78,25 @@ async function layout(page, label) {
       if (b.left < -1 || b.right > vw + 1) out.push(`${el.className || el.tagName} outside the screen sideways`);
       if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'auto') out.push(`${el.className || el.tagName} text cut off`);
     }
+    // Every visible button: its words sit inside it with room above and below (Malayalam letters
+    // must never touch the edge), and never wider than it. Popup buttons stay on one line.
+    for (const el of document.querySelectorAll('.btn, .lang-switch button, .end-banner-pay')) {
+      if (!visible(el) || !el.textContent.trim()) continue;
+      const bx = el.getBoundingClientRect();
+      if (bx.bottom < 0 || bx.top > vh) continue;
+      const r = document.createRange(); r.selectNodeContents(el);
+      const rects = [...r.getClientRects()].filter((x) => x.width > 0 && x.height > 0);
+      if (!rects.length) continue;
+      const top = Math.min(...rects.map((x) => x.top)), bottom = Math.max(...rects.map((x) => x.bottom));
+      const left = Math.min(...rects.map((x) => x.left)), right = Math.max(...rects.map((x) => x.right));
+      const name = (el.textContent ?? '').trim().slice(0, 30);
+      if (top < bx.top + 2 || bottom > bx.bottom - 2) out.push(`button "${name}": text touches its top or bottom edge`);
+      if (left < bx.left - 1 || right > bx.right + 1) out.push(`button "${name}": text wider than the button`);
+      if (el.closest('.end-actions, .view-only-actions, .lang-switch')) {
+        const lh = parseFloat(getComputedStyle(el).lineHeight) || 24;
+        if (bottom - top > lh * 1.5) out.push(`button "${name}": breaks into two lines`);
+      }
+    }
     for (const b of document.querySelectorAll('.end-actions .btn')) {
       const x = b.getBoundingClientRect();
       if (x.top < 0 || x.bottom > vh + 1) out.push(`popup button "${b.textContent}" is off screen`);
@@ -130,6 +149,7 @@ for (const size of SIZES) for (const large of [false, true]) {
     ok(!t.includes('The app works'), `${tag} jan1 owner: one language at a time`);
     await bodyFits(page, `${tag} jan1 owner ml`);
     await layout(page, `${tag} jan1 owner popup ml`);
+    await layout(page, `${tag}-02-jan1-owner-popup-ml`);
     await shot(page, `${tag}-02-jan1-owner-popup-ml`);
     await page.getByRole('button', { name: 'English' }).click();
     t = norm(await popup(page).innerText());
@@ -156,6 +176,7 @@ for (const size of SIZES) for (const large of [false, true]) {
     await shot(page, `${tag}-04-subscription-from-popup-en`);
     await page.getByRole('button', { name: 'മലയാളം' }).first().click(); await page.waitForTimeout(200);
     ok(norm(await page.getByTestId('sub-card').innerText()).includes('ഫ്രീ ട്രയൽ കഴിഞ്ഞു'), `${tag} Subscription follows the language`);
+    await layout(page, `${tag}-04-subscription-from-popup-ml`);
     await shot(page, `${tag}-04-subscription-from-popup-ml`);
     await page.goto(home); await page.locator('.main').waitFor(); await page.waitForTimeout(1200);
     ok(await popup(page).count() === 0 && await banner(page).count() === 1, `${tag} jan1: second opening the same day, banner only`);
@@ -172,6 +193,7 @@ for (const size of SIZES) for (const large of [false, true]) {
     let t = norm(await popup(page).innerText());
     ok(t.includes('തുടർന്നും ഉപയോഗിക്കാൻ അതിനു മുമ്പ് ഉടമ പണം അടയ്ക്കണം.') && t.includes('ദയവായി ഉടമയോട് പറയൂ.') && !t.includes('₹'), `${tag} jan1 staff ml`);
     await bodyFits(page, `${tag} jan1 staff ml`);
+    await layout(page, `${tag}-06-jan1-staff-popup-ml`);
     await shot(page, `${tag}-06-jan1-staff-popup-ml`);
     await page.getByRole('button', { name: 'English' }).click();
     t = norm(await popup(page).innerText());
@@ -195,6 +217,7 @@ for (const size of SIZES) for (const large of [false, true]) {
     let t = norm(await popup(page).innerText());
     ok(t.includes('പണം അടയ്ക്കാൻ ഇന്നാണ് അവസാന ദിവസം.') && t.includes('ഇന്ന് രാത്രി 11:59 വരെ ആപ്പ് ഉപയോഗിക്കാം.'), `${tag} jan2 ${who} ml`);
     await bodyFits(page, `${tag} jan2 ${who} ml`);
+    await layout(page, `${tag}-09-jan2-last-day-popup-${who}-ml`);
     await shot(page, `${tag}-09-jan2-last-day-popup-${who}-ml`);
     await page.getByRole('button', { name: 'English' }).click();
     t = norm(await popup(page).innerText());
@@ -239,6 +262,7 @@ for (const size of SIZES) for (const large of [false, true]) {
     ok(staff ? t.includes('ജിമ്മിന്റെ പ്ലാൻ കഴിഞ്ഞു. ദയവായി ഉടമയോട് പറയൂ.') : t.includes('നിങ്ങളുടെ വിവരങ്ങളെല്ലാം ഇവിടെത്തന്നെ ഉണ്ട്.'), `${tag} view only ${who}: Malayalam words`);
     ok(await sheet.getByRole('button', { name: staff ? 'ശരി' : 'പണം അടയ്ക്കാം' }).count() === 1, `${tag} view only ${who}: buttons`);
     await page.waitForTimeout(800);   // the sheet finishes sliding up
+    await layout(page, `${tag} view only sheet ${who} ml`);
     await shot(page, `${tag}-17-view-only-sheet-${who}-ml`);
     await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' });
     await page.evaluate(() => { localStorage.setItem('xs-lang', 'en'); window.dispatchEvent(new CustomEvent('xs-lang-change')); });
@@ -291,6 +315,7 @@ for (const size of SIZES) for (const large of [false, true]) {
         ok(lang === 'en' ? d.includes('Payment received') && d.includes('₹499 paid') && d.includes('Works until 31 January 2027')
           : d.includes('പണം കിട്ടി') && d.includes('2027 ജനുവരി 31 വരെ ഉപയോഗിക്കാം'), `${tag} return ${k} ${lang}: receipt words and the same end date`);
       }
+      await layout(page, `${tag} return ${k} ${lang}`);
       await shot(page, `${tag}-22-return-${k}-${lang}`);
       ok(errors.length === 0, `${tag} return ${k} errors: ${errors}`); await ctx.close();
       state.check = null;
