@@ -297,6 +297,30 @@ for (const size of SIZES) for (const large of [false, true]) {
     }
   }
 
+  // Pay sheet, both languages: three rows, Pay fixed at the bottom (and on release B the refund text and tick).
+  for (const lang of ['ml', 'en']) {
+    const { ctx, page, errors } = await open({ size, large, ent: S.jan1, lang });
+    await page.evaluate((id) => localStorage.setItem(`xs-end-notice:${id}`, '2027-01-01'), gym.id);
+    state.quote = { plan_id: 'starter', plan_name: 'Starter', cycle: 'monthly', months: 1, kind: 'new', provisional: false, list_price_paise: 49900, credit_paise: 0,
+      amount_paise: 49900, tax_paise: 0, period_start: TRIAL_END, period_end: '2027-01-31T23:59:59+05:30', gst_status: 'not_registered', prices_include_gst: true, starts_at_payment: false };
+    await page.goto(`${home}/billing`); await page.locator('.plan-go').first().click();
+    const rows = page.getByTestId('paid-period'); await rows.waitFor(); await page.waitForTimeout(900);
+    const r = norm(await rows.innerText());
+    ok(lang === 'en' ? r.includes('To pay') && r.includes('₹499') && r.includes('1 January 2027') && r.includes('31 January 2027')
+      : r.includes('അടയ്ക്കേണ്ടത്') && r.includes('2027 ജനുവരി 1'), `${tag} pay sheet ${lang}: rows`);
+    const pay = await page.locator('.pay-go').boundingBox();
+    ok(pay && pay.y + pay.height <= size[2] + 1, `${tag} pay sheet ${lang}: Pay button on screen`);
+    await layout(page, `${tag} pay sheet ${lang}`);
+    await shot(page, `${tag}-24-pay-sheet-${lang}`);
+    const agree = page.locator('.agree');
+    if (await agree.count()) {
+      await agree.scrollIntoViewIfNeeded(); await page.waitForTimeout(300);
+      await shot(page, `${tag}-25-pay-sheet-tick-${lang}`);
+    }
+    state.quote = null;
+    ok(errors.length === 0, `${tag} pay sheet errors: ${errors}`); await ctx.close();
+  }
+
   // A paid plan that ended: its own price.
   { const { ctx, page, errors } = await open({ size, large, ent: S.plan1 });
     await popup(page).waitFor();
