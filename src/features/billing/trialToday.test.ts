@@ -1,6 +1,6 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { subWords } from './subscriptionWords';
+import shell from '../../app/Shell.tsx?raw';
 
 // QA, 24 Dec 2026: on the last day of a trial the side menu said "Trial ends in 0 days".
 describe('last day of a trial', () => {
@@ -16,6 +16,6 @@ describe('last day of a trial', () => {
     }
   });
   it('the side menu has the same rule', () => {
-    expect(readFileSync('src/app/Shell.tsx', 'utf8')).toMatch(/Trial ends \{trialDays <= 0 \? 'today'/);
+    expect(shell).toMatch(/Trial ends \{trialDays <= 0 \? 'today'/);
   });
 });
