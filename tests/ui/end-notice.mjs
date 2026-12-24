@@ -226,6 +226,77 @@ for (const size of SIZES) for (const large of [false, true]) {
     ok(errors.length === 0, `${tag} jan3 errors: ${errors}`); await ctx.close();
   }
 
+  // View only: write buttons stay but grey; a tap opens "View only for now", never the form (fixes 15, 16).
+  for (const staff of [false, true]) {
+    const who = staff ? 'staff' : 'owner';
+    const { ctx, page, errors } = await open({ size, large, staff, ent: S.jan3 });
+    ok(await page.evaluate(() => document.body.classList.contains('view-only')), `${tag} view only ${who}: grey write buttons`);
+    const sheet = page.getByTestId('view-only-sheet');
+    await page.locator('a.q.primary[data-write]').click();
+    await sheet.waitFor();
+    ok(page.url() === home, `${tag} view only ${who}: Add member did not open the form`);
+    let t = norm(await sheet.innerText());
+    ok(staff ? t.includes('ജിമ്മിന്റെ പ്ലാൻ കഴിഞ്ഞു. ദയവായി ഉടമയോട് പറയൂ.') : t.includes('നിങ്ങളുടെ വിവരങ്ങളെല്ലാം ഇവിടെത്തന്നെ ഉണ്ട്.'), `${tag} view only ${who}: Malayalam words`);
+    ok(await sheet.getByRole('button', { name: staff ? 'ശരി' : 'പണം അടയ്ക്കാം' }).count() === 1, `${tag} view only ${who}: buttons`);
+    await page.waitForTimeout(800);   // the sheet finishes sliding up
+    await shot(page, `${tag}-17-view-only-sheet-${who}-ml`);
+    await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' });
+    await page.evaluate(() => { localStorage.setItem('xs-lang', 'en'); window.dispatchEvent(new CustomEvent('xs-lang-change')); });
+    await page.locator('a.q[data-write]').nth(1).click();          // Expense
+    await sheet.waitFor();
+    t = norm(await sheet.innerText());
+    ok(norm(await page.getByRole('dialog').innerText()).includes('View only for now') && (staff ? t.includes("The gym's plan has ended. Please tell the owner.") : t.includes('Your plan has ended. Pay to add or change anything.')), `${tag} view only ${who}: English words`);
+    await layout(page, `${tag} view only sheet ${who}`);
+    await page.waitForTimeout(800);   // the sheet finishes sliding up
+    await shot(page, `${tag}-18-view-only-sheet-${who}-en`);
+    await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' }); await page.waitForTimeout(300);
+    await page.goto(`${home}/members/new`);
+    await sheet.waitFor();
+    ok(page.url().endsWith('/members'), `${tag} view only ${who}: /members/new shows the list with the sheet`);
+    await page.waitForTimeout(800);   // the sheet finishes sliding up
+    await shot(page, `${tag}-19-view-only-add-member-direct-${who}`);
+    await page.keyboard.press('Escape'); await sheet.waitFor({ state: 'detached' }); await page.waitForTimeout(300);
+    await shot(page, `${tag}-20-view-only-members-${who}`);
+    await page.goto(`${home}/expenses`); await page.locator('button[data-write]').first().click();
+    await sheet.waitFor();
+    ok(await page.getByRole('dialog').count() === 1, `${tag} view only ${who}: Add expense opens only the sheet`);
+    await page.waitForTimeout(800);   // the sheet finishes sliding up
+    await shot(page, `${tag}-21-view-only-expense-${who}`);
+    ok(errors.length === 0, `${tag} view only errors: ${errors}`); await ctx.close();
+  }
+
+  // Back from Razorpay (owner): not confirmed, cancelled, paid. Nothing to pay above the message (fix 13).
+  for (const [k, check] of [['not-confirmed', { status: 'created' }], ['cancelled', { status: 'expired' }],
+    ['paid', { status: 'paid', grants_access: true, paid_until: '2027-01-31T18:29:59Z', invoice: 'XSG/2026-27/0007' }]]) {
+    for (const lang of ['ml', 'en']) {
+      state.check = check;
+      const { ctx, page, errors } = await open({ size, large, ent: S.other, lang });
+      await page.goto(`${home}/billing?billing=sp9`);
+      const box = page.getByTestId('return-state');
+      await box.waitFor();
+      await page.waitForTimeout(600);
+      const t = norm(await box.innerText());
+      if (k === 'not-confirmed') {
+        ok(lang === 'en' ? t.includes('We have not received the payment yet.') && t.includes("don't pay again") : t.includes('പണം ഇതുവരെ കിട്ടിയിട്ടില്ല.'), `${tag} return ${k} ${lang}: words`);
+        const b = await box.boundingBox();
+        const above = await page.evaluate((y) => [...document.querySelectorAll('main button, main a.btn')]
+          .filter((el) => /Pay|Choose|അടയ്ക്ക|എടുക്കാം/.test(el.textContent ?? '') && el.getBoundingClientRect().bottom <= y).length, b.y);
+        ok(above === 0, `${tag} return ${k} ${lang}: no Pay button above the message`);
+        ok(await box.getByRole('button', { name: lang === 'en' ? /Check again/ : /വീണ്ടും നോക്കൂ/ }).count() === 1, `${tag} return ${k}: Check again`);
+      } else if (k === 'cancelled') {
+        ok(lang === 'en' ? t.includes('The payment was not completed. Choose a plan below and try again.') : t.includes('പേയ്‌മെന്റ് പൂർത്തിയായില്ല.'), `${tag} return ${k} ${lang}: words`);
+      } else {
+        await page.getByRole('dialog').waitFor();
+        const d = norm(await page.getByRole('dialog').innerText());
+        ok(lang === 'en' ? d.includes('Payment received') && d.includes('₹499 paid') && d.includes('Works until 31 January 2027')
+          : d.includes('പണം കിട്ടി') && d.includes('2027 ജനുവരി 31 വരെ ഉപയോഗിക്കാം'), `${tag} return ${k} ${lang}: receipt words and the same end date`);
+      }
+      await shot(page, `${tag}-22-return-${k}-${lang}`);
+      ok(errors.length === 0, `${tag} return ${k} errors: ${errors}`); await ctx.close();
+      state.check = null;
+    }
+  }
+
   // A paid plan that ended: its own price.
   { const { ctx, page, errors } = await open({ size, large, ent: S.plan1 });
     await popup(page).waitFor();
@@ -314,6 +385,20 @@ for (const how of ['Back', 'X']) {
   ok(page.url() === url, `sheet then popup (${how}): Back closes the popup, same screen`);
   await ctx.close();
 }
+
+// A save the server refuses because the plan ended opens the same sheet (fix 16).
+{ const { ctx, page } = await open({ size: phone, large: false, ent: S.other, lang: 'en' });
+  state.refuse = { create_member: "XS402: This gym's subscription has ended. Data is read-only; renew to continue." };
+  await page.goto(`${home}/members/new`);
+  await page.locator('main input').first().fill('Refused Member');
+  await page.locator('main input[type="tel"]').first().fill('9000011111');
+  await page.getByRole('button', { name: 'Add member' }).last().click();
+  await page.getByTestId('view-only-sheet').waitFor({ timeout: 5000 });
+  ok(norm(await page.getByRole('dialog').last().innerText()).includes('View only for now'), 'server refused a save: "View only for now" sheet');
+  await page.waitForTimeout(800);
+  await shot(page, 'phone-23-save-refused-sheet');
+  state.refuse = null;
+  await ctx.close(); }
 
 // A wrong phone clock (months behind, or days ahead) changes nothing: dates and "today" come from the server.
 for (const clock of ['2026-06-01T09:00:00+05:30', '2027-01-09T09:00:00+05:30']) {

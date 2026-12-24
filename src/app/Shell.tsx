@@ -1,5 +1,5 @@
 import {
-  BarChart3, ClipboardList, CreditCard, Home, Inbox, LogOut, Menu, Receipt, Settings, Sparkles, Users, Wallet,
+  BarChart3, ClipboardList, CreditCard, Home, Inbox, LogOut, Menu, ReceiptIndianRupee, Settings, Sparkles, Users, Wallet,
 } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ComponentType } from 'react';
@@ -10,6 +10,7 @@ import { daysBetween, formatDate, todayInGym } from '../lib/dates';
 import { isComplimentary, loadPricing } from '../lib/billingApi';
 import { useLang } from '../lib/lang';
 import { noticePrice } from '../features/billing/noticePrice';
+import { ViewOnlyGuard } from '../features/billing/ViewOnly';
 import { setTransition } from '../lib/motion';
 import { pageModules, prefetchSection } from '../lib/sections';
 import { supabase } from '../lib/supabase';
@@ -32,7 +33,7 @@ const NAV: NavItem[] = [
   { to: 'analytics', label: 'Analytics', icon: BarChart3, perm: 'reports.financial' },
   { to: 'enquiries', label: 'Enquiries', icon: Inbox, perm: 'members.read' },
   { to: 'plans', label: 'Plans', icon: ClipboardList, perm: 'plans.read' },
-  { to: 'expenses', label: 'Expenses', icon: Receipt, perm: 'expenses.read' },
+  { to: 'expenses', label: 'Expenses', icon: ReceiptIndianRupee, perm: 'expenses.read' },
   { to: 'settings', label: 'Settings', icon: Settings, perm: 'staff.read' },
   { to: 'billing', label: 'Subscription', icon: CreditCard, perm: 'billing.manage' },
 ];
@@ -186,6 +187,7 @@ export function Shell() {
       {!ai && has('xs_ai') && !onBilling && <FloatingXsAi gymId={gym.id} onOpen={openAi} />}
       {ai && <Suspense fallback={null}><XsAiPanel onClose={() => setAi(false)} /></Suspense>}
 
+      <ViewOnlyGuard viewOnly={!!ent && !canWrite} isOwner={can('billing.manage')} base={base} />
       {notice && (
         <EndNoticePopup show={notice.stage === 'pay_by' || notice.stage === 'last_day'} seenKey={`xs-end-notice:${gym.id}`} day={ent?.today_ist}
           words={popupWords(notice, can('billing.manage'), noticePrice(ent, pricing.data))} lang={lang} onLang={setLang}

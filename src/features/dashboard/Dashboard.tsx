@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, CalendarClock, ChevronRight, IndianRupee, Plus, Receipt, Search, UserPlus, Users } from 'lucide-react';
+import { BarChart3, CalendarClock, ChevronRight, IndianRupee, Plus, ReceiptIndianRupee, Search, UserPlus, Users } from 'lucide-react';
 import { Link } from 'react-router';
 import { useGym } from '../../app/gym';
 import { Empty, Loading, Notice, PushLink, initials } from '../../components/ui';
@@ -68,9 +68,9 @@ export function Dashboard() {
       <GettingStarted />
 
       <nav className="quick" aria-label="Quick actions">
-        {can('members.write') && <Link className="q primary" to={`${base}/members/new`}><span className="q-ico"><Plus size={22} /></span><span>Add member</span></Link>}
+        {can('members.write') && <Link className="q primary" data-write to={`${base}/members/new`}><span className="q-ico"><Plus size={22} /></span><span>Add member</span></Link>}
         {can('members.read') && <Link className="q" to={`${base}/members`}><span className="q-ico"><Search size={21} /></span><span>Find</span></Link>}
-        {can('expenses.record') && <Link className="q" to={`${base}/expenses?new=1`}><span className="q-ico"><Receipt size={21} /></span><span>Expense</span></Link>}
+        {can('expenses.record') && <Link className="q" data-write to={`${base}/expenses?new=1`}><span className="q-ico"><ReceiptIndianRupee size={21} /></span><span>Expense</span></Link>}
         {can('reports.financial') && <Link className="q" to={`${base}/analytics`}><span className="q-ico"><BarChart3 size={21} /></span><span>Analytics</span></Link>}
       </nav>
 

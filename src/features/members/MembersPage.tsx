@@ -69,7 +69,7 @@ export function MembersPage() {
           <Upload size={18} /> <span className="btn-text">Import</span>
         </Link>}
         {can('members.write') && (
-          <Link className="btn primary" to={`${base}/members/new`} aria-label="Add member">
+          <Link className="btn primary" data-write to={`${base}/members/new`} aria-label="Add member">
             <Plus size={18} /> <span className="btn-text">Add member</span>
           </Link>
         )}

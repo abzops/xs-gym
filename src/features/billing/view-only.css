@@ -1,0 +1,8 @@
+/* View only: write buttons stay where they are, in grey. A tap opens the "View only for now" sheet. */
+body.view-only [data-write] { background: var(--paper-2) !important; color: var(--graphite) !important; border-color: transparent !important; box-shadow: none !important; }
+body.view-only [data-write] svg { color: var(--graphite) !important; }
+body.view-only [data-write] .q-ico { background: var(--paper-2) !important; color: var(--graphite) !important; box-shadow: none !important; }
+body.view-only a[data-write].q { background: transparent !important; }
+.view-only-sheet p { font-size: 1.0625rem; line-height: 1.6; margin: 0; }
+.view-only-actions { display: flex; flex-direction: row-reverse; gap: 10px; }
+.view-only-actions .btn { flex: 1 1 0; min-height: 3.25rem; font-size: 1.0625rem; }

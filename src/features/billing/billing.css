@@ -130,17 +130,17 @@
 /* The title never gets cut: the switch moves below it when they don't fit side by side. */
 .billing-head h1 { flex: 1 1 auto; min-width: min(100%, max-content); white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .plan-go { min-height: 3.25rem; font-size: 1.0625rem; white-space: normal; }
-@media (max-width: 719px) {
-  /* Plan-end notice on a phone: the price and its button come first. */
-  .plan-grid.compact .tagline, .plan-grid.compact .plan-card .grow { display: none; }
-  .plan-grid.compact .plan-card { gap: 12px; }
-  .plan-grid.compact .plan-top { order: 0; }
-  .plan-grid.compact .plan-price { order: 1; }
-  .plan-grid.compact .plan-price-note { order: 2; }
-  .plan-grid.compact .plan-action { order: 3; }
-  .plan-grid.compact .provisional-pill { order: 4; }
-  .plan-grid.compact .plan-feats { order: 5; }
-}
+/* Plan-end notice: the price and its button come first, at every size (the features follow). */
+.plan-grid.compact .plan-card .grow { display: none; }
+.plan-grid.compact .plan-card { gap: 12px; }
+.plan-grid.compact .plan-top { order: 0; }
+.plan-grid.compact .tagline { order: 1; }
+.plan-grid.compact .plan-price { order: 2; }
+.plan-grid.compact .plan-price-note { order: 3; }
+.plan-grid.compact .plan-action { order: 4; }
+.plan-grid.compact .provisional-pill { order: 5; }
+.plan-grid.compact .plan-feats { order: 6; }
+@media (max-width: 719px) { .plan-grid.compact .tagline { display: none; } }
 .sub-hero.ended { gap: 8px; }
 .sub-hero.ended h2 { font-size: 1.5rem; }
 .sub-hero.ended .ended-text { margin: 0; color: #fff; font-size: 1.0625rem; line-height: 1.55; }

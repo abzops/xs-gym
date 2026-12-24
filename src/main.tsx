@@ -4,7 +4,7 @@ import './styles/app.css';
 import './styles/elevation.css';
 import './lib/theme';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { MutationCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { lazy, StrictMode, Suspense, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -21,6 +21,7 @@ import { NewMemberPage } from './features/members/MemberForm';
 import { MembersPage } from './features/members/MembersPage';
 import { LandingPage } from './features/landing/LandingPage';
 import { errorMessage } from './lib/errors';
+import { isViewOnlyError, VIEW_ONLY_EVENT } from './features/billing/viewOnlyEvent';
 import { pageModules } from './lib/sections';
 
 // Less frequent screens load on demand to keep the first load small.
@@ -53,6 +54,10 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 
 const queryClient = new QueryClient({
+  // A save refused because the plan has ended opens the "View only for now" sheet (any form).
+  mutationCache: new MutationCache({
+    onError: (e) => { if (isViewOnlyError(errorMessage(e))) window.dispatchEvent(new CustomEvent(VIEW_ONLY_EVENT)); },
+  }),
   defaultOptions: {
     queries: { staleTime: 30_000, retry: 1, refetchOnWindowFocus: true },
     mutations: { retry: false },
