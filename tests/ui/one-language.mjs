@@ -32,7 +32,11 @@ const S = {
 
 // English words a Malayalam screen may still show.
 const ALLOWED = new Set(['XS', 'Gym', 'AI', 'Starter', 'Growth', 'Pro', 'Pilot', 'Launch', 'Razorpay', 'UPI', 'WhatsApp', 'Excel', 'CSV', 'PDF',
-  'GSTIN', 'Xelorsoft', 'Iron', 'Temple', 'Kozhikode', 'TEST', 'XSG', 'OTP', 'Abhinand', 'Shiva']);   // people's names (contact phones)
+  'GSTIN', 'Xelorsoft', 'Iron', 'Temple', 'Kozhikode', 'TEST', 'XSG', 'OTP', 'Abhinand', 'Shiva',   // people's names (contact phones)
+  'Bill', 'Staff', 'GST', 'QR', 'ID', 'IST', 'Google',
+  // the gym's own data in the made-up test gym (names, plans, notes, categories): typed by the owner, not app words
+  'Rahul', 'Krishnan', 'Anjali', 'Menon', 'Mohammed', 'Shafi', 'Priya', 'Nair', 'Arjun', 'Das', 'Sneha', 'Pillai', 'Jazeel', 'Desk',
+  'Monthly', 'Quarterly', 'Yearly', 'Save', 'Maintenance', 'Weight', 'loss', 'Evenings', 'only', 'Wrong', 'member']);
 
 /** Words of the other language in the given parts of the page (lang="en" parts skipped when checking Malayalam). */
 async function stray(page, roots, lang) {
@@ -68,11 +72,12 @@ async function stray(page, roots, lang) {
 const browser = await chromium.launch();
 let checks = 0, shots = 0, fails = 0;
 const ok = (cond, msg) => { checks++; if (!cond) { fails++; console.log('FAIL ' + msg); } };
-async function open(ent, lang, { staff = false, large = false } = {}) {
+async function open(ent, lang, { staff = false, large = false, signedOut = false } = {}) {
   state.entitlements = ent; state.staff = staff;
   const ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, bypassCSP: true });
   await ctx.addInitScript((l) => { try { localStorage.setItem('xs-lang', l); } catch { /* blocked */ } }, lang);
   await mockApi(ctx);
+  if (signedOut) await ctx.addInitScript(() => { for (const k of Object.keys(localStorage)) if (k.endsWith('-auth-token')) localStorage.removeItem(k); });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -82,7 +87,7 @@ async function open(ent, lang, { staff = false, large = false } = {}) {
 }
 const shot = async (page, name) => { await page.screenshot({ path: `${outDir}/${name}.png`, fullPage: true }); shots++; };
 
-for (const lang of ['ml', 'en']) {
+for (const lang of process.env.SCREENS ? [] : ['ml', 'en']) {
   // Subscription page for every kind of state, both cycles, and the pay sheet.
   for (const [k, ent] of Object.entries(S)) {
     const { ctx, page, errors } = await open(ent, lang);
@@ -154,6 +159,35 @@ for (const lang of ['ml', 'en']) {
       } else if (!staff) await shot(page, `${lang}-popup-${k}`);
       await ctx.close();
     }
+  }
+}
+// The everyday screens (Malayalam task, 24 Dec): menu and each page, at phone size, with the menu sheet open
+// once. SCREENS=home,members,... limits the list while screens are being done.
+const SCREENS = [
+  ['home', ''], ['members', '/members'], ['member', '/members/33333333-3333-4333-8333-333333333331'], ['add-member', '/members/new'],
+  ['payments', '/payments'], ['analytics', '/analytics'], ['enquiries', '/enquiries'], ['plans', '/plans'], ['expenses', '/expenses'],
+  ['settings', '/settings'], ['sign-in', null]];
+const only = process.env.SCREENS?.split(',');
+for (const lang of ['ml', 'en']) for (const [k, path] of SCREENS) {
+  if (only && !only.includes(k)) continue;
+  for (const [w, h] of [[360, 740], [1366, 800]]) {
+    const { ctx, page, errors } = await open(S.growth, lang, { signedOut: path === null });
+    await page.setViewportSize({ width: w, height: h });
+    if (path === null) await page.goto(`${baseUrl}login`);
+    else await page.goto(home + path);
+    await page.waitForTimeout(1200);
+    const roots = path === null ? ['body'] : process.env.MENU_ONLY ? ['nav'] : ['main', 'nav'];
+    let bad = await stray(page, roots, lang);
+    ok(bad.length === 0, `${lang} ${k} ${w}: ${bad.join(', ')}`);
+    if (w === 360) await shot(page, `${lang}-screen-${k}`);
+    if (k === 'home' && w === 360) {
+      const more = page.locator('.tabbar button, .tabbar a').last();
+      if (await more.count()) { await more.click(); await page.waitForTimeout(400);
+        bad = await stray(page, ['[role="dialog"]'], lang); ok(bad.length === 0, `${lang} menu sheet: ${bad.join(', ')}`);
+        await shot(page, `${lang}-menu-sheet`); }
+    }
+    ok(errors.length === 0, `${lang} ${k} errors: ${errors}`);
+    await ctx.close();
   }
 }
 await browser.close();

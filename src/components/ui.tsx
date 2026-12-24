@@ -5,6 +5,7 @@ import { Link, type LinkProps } from 'react-router';
 import { setTransition } from '../lib/motion';
 import { project, rubberband, Spring, SPRING, VelocityTracker } from '../lib/spring';
 import type { MembershipStatus } from '../lib/types';
+import { tr } from '../lib/i18n';
 
 /* ---------- Sheet ----------
    Phones: an iOS-style bottom sheet driven by springs. It tracks the finger
@@ -156,12 +157,12 @@ export function Sheet({ title, onClose, onClosing, children, instant = false, cl
   return createPortal(
     <div className={`overlay ${physical ? 'physical' : ''} ${closing ? 'closing' : ''}`}>
       <div className="backdrop" ref={backdrop} onClick={() => { if (performance.now() - openedAt.current > 400) close(); }} aria-hidden />
-      <div className="sheet" role="dialog" aria-modal="true" aria-label={title} ref={ref}>
+      <div className="sheet" role="dialog" aria-modal="true" aria-label={tr(title)} ref={ref}>
         <div className="sheet-grab" onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
           <span className="handle" aria-hidden />
           <div className="sheet-head">
-            <h2>{title}</h2>
-            <button className="btn ghost icon-btn" onClick={() => close()} aria-label={closeLabel} data-close>
+            <h2>{tr(title)}</h2>
+            <button className="btn ghost icon-btn" onClick={() => close()} aria-label={tr(closeLabel)} data-close>
               <X size={20} />
             </button>
           </div>
@@ -190,7 +191,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<Toast[]>([]);
   const push = useCallback((text: string, tone: Toast['tone'] = 'ok') => {
     const id = Date.now() + Math.random();
-    setToasts((t) => [...t, { id, text, tone }]);
+    setToasts((t) => [...t, { id, text: tr(text), tone }]);
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), tone === 'bad' ? 6000 : 3500);
   }, []);
   return (
@@ -239,7 +240,7 @@ const STATUS: Record<MembershipStatus, { label: string; tone: string }> = {
 
 export function StatusBadge({ status }: { status: MembershipStatus }) {
   const s = STATUS[status] ?? STATUS.none;
-  return <span className={`badge ${s.tone}`}>{s.label}</span>;
+  return <span className={`badge ${s.tone}`}>{tr(s.label)}</span>;
 }
 
 export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warn' | 'bad' | 'ok'; children: ReactNode }) {
@@ -255,7 +256,7 @@ export function Notice({ tone = 'info', children }: { tone?: 'info' | 'warn' | '
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="empty">
-      <h3>{title}</h3>
+      <h3>{tr(title)}</h3>
       {children}
     </div>
   );
@@ -263,7 +264,7 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 
 export function Loading({ rows = 4 }: { rows?: number }) {
   return (
-    <div className="stack" aria-busy="true" aria-label="Loading">
+    <div className="stack" aria-busy="true" aria-label={tr('Loading')}>
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="skeleton" style={{ height: 56 }} />
       ))}
@@ -278,9 +279,9 @@ export function initials(name: string) {
 export function Field({ label, hint, error, children }: { label: string; hint?: string; error?: string | null; children: ReactNode }) {
   return (
     <label className="field">
-      <span>{label}</span>
+      <span>{tr(label)}</span>
       {children}
-      {error ? <span className="err">{error}</span> : hint ? <span className="hint">{hint}</span> : null}
+      {error ? <span className="err">{tr(error)}</span> : hint ? <span className="hint">{tr(hint)}</span> : null}
     </label>
   );
 }
@@ -301,11 +302,11 @@ export function Segmented<T extends string>({ value, options, onChange, label }:
     return () => ro.disconnect();
   }, [value, options.length]);
   return (
-    <div className="segmented" role="group" aria-label={label} ref={wrap}>
+    <div className="segmented" role="group" aria-label={tr(label)} ref={wrap}>
       {thumb && <span className="thumb" aria-hidden style={{ transform: `translateX(${thumb.x}px)`, width: thumb.w }} />}
       {options.map((o) => (
         <button key={o.value} type="button" aria-pressed={value === o.value} onClick={() => onChange(o.value)}>
-          {o.label}
+          {tr(o.label)}
         </button>
       ))}
     </div>

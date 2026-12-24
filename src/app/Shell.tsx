@@ -23,6 +23,7 @@ import { bannerWords, popupWords } from '../features/billing/endNoticeWords';
 import { ProfileButton } from '../features/settings/Profile';
 import { subWords } from '../features/billing/subscriptionWords';
 import { daysLeftTo, endDay } from '../features/billing/periodDates';
+import { tr } from '../lib/i18n';
 
 const XsAiPanel = lazy(() => import('../features/ai/XsAi').then((m) => ({ default: m.XsAiPanel })));
 
@@ -137,13 +138,13 @@ export function Shell() {
   // XS AI's places (spec section 2). A tap opens the present chat sheet.
   const warmAi = () => void import('../features/ai/XsAi');
   const aiSide = (
-    <button type="button" className={`xsai-nav${ai ? ' active' : ''}`} onClick={openAi} title="XS AI" onPointerEnter={warmAi} onFocus={warmAi}>
-      <XsOrb size={22} /> <span className="xsai-label">XS AI</span>
+    <button type="button" className={`xsai-nav${ai ? ' active' : ''}`} onClick={openAi} title={tr("XS AI")} onPointerEnter={warmAi} onFocus={warmAi}>
+      <XsOrb size={22} /> <span className="xsai-label">{tr("XS AI")}</span>
     </button>
   );
   const aiTab = (
     <button type="button" className={`xsai-tab${ai ? ' active' : ''}`} onClick={openAi} onPointerDown={warmAi} aria-haspopup="dialog">
-      <XsOrb size={24} /> <span>XS AI</span>
+      <XsOrb size={24} /> <span>{tr("XS AI")}</span>
     </button>
   );
   // The Home row ("Ask XS AI", phone only) asks the shell to open the same sheet.
@@ -157,20 +158,20 @@ export function Shell() {
   return (
     <div className="shell">
       {/* Laptop and tablet landscape: full sidebar. Tablet portrait: icon rail. */}
-      <nav className="sidebar" aria-label="Main">
+      <nav className="sidebar" aria-label={tr("Main")}>
         <Logo onDark width={148} className="logo full" />
-        <img className="rail-mark" src={markOnDark} alt="Xelorsoft" width={36} height={36} />
+        <img className="rail-mark" src={markOnDark} alt={tr("Xelorsoft")} width={36} height={36} />
         <div className="gym-block">
           <strong>{gym.name}</strong>
-          <span>{ROLE_LABEL[role]}</span>
+          <span>{tr(ROLE_LABEL[role])}</span>
           {trialDays !== null && <span>Trial ends {trialDays <= 0 ? 'today' : trialDays === 1 ? 'tomorrow' : `in ${trialDays} days`}</span>}
         </div>
         {items.map((n, i) => (
           <Fragment key={n.label}>
             {/* XS AI: third item of the side menu (spec section 2). The menu never scrolls away or lies over the page. */}
             {aiOn && i === 2 && aiSide}
-            <NavLink to={link(n)} end={!n.to} onClick={tab} title={n.label} {...warmProps(n)}>
-              <n.icon size={20} strokeWidth={1.9} /> <span className="nav-label">{n.label}</span>
+            <NavLink to={link(n)} end={!n.to} onClick={tab} title={tr(n.label)} {...warmProps(n)}>
+              <n.icon size={20} strokeWidth={1.9} /> <span className="nav-label">{tr(n.label)}</span>
             </NavLink>
           </Fragment>
         ))}
@@ -178,8 +179,8 @@ export function Shell() {
         <div className="grow" />
         <ProfileButton placement="side" />
         <AppearanceButton className="signout" />
-        <button className="signout" onClick={() => supabase.auth.signOut()} title="Sign out">
-          <LogOut size={20} strokeWidth={1.9} /> <span className="nav-label">Sign out</span>
+        <button className="signout" onClick={() => supabase.auth.signOut()} title={tr("Sign out")}>
+          <LogOut size={20} strokeWidth={1.9} /> <span className="nav-label">{tr("Sign out")}</span>
         </button>
       </nav>
 
@@ -190,26 +191,26 @@ export function Shell() {
           <span className="gym">{gym.name}</span>
           <ProfileButton placement="phone" />
         </header>
-        <main className="main">
+        <main className="main" key={lang}>
           {banner && <div style={{ marginBottom: 20 }}>{banner}</div>}
           <Outlet />
         </main>
       </div>
 
       {/* Phone: iOS-style tab bar */}
-      <nav className="tabbar" aria-label="Main" ref={tabbar}>
+      <nav className="tabbar" aria-label={tr("Main")} ref={tabbar}>
         <span className="tab-indicator" ref={indicator} aria-hidden />
         {primary.map((n, i) => (
           <Fragment key={n.label}>
             {aiOn && i === 2 && aiTab}
             <NavLink to={link(n)} end={!n.to} onClick={tab} {...warmProps(n)}>
-              <n.icon size={23} strokeWidth={1.8} /> <span>{n.label}</span>
+              <n.icon size={23} strokeWidth={1.8} /> <span>{tr(n.label)}</span>
             </NavLink>
           </Fragment>
         ))}
         {aiOn && primary.length < 3 && aiTab}
         <button onClick={() => setMore(true)} onPointerDown={() => overflow.forEach(warm)} className={onOverflowRoute || more ? 'active' : ''} aria-haspopup="dialog">
-          <Menu size={23} strokeWidth={1.8} /> <span>More</span>
+          <Menu size={23} strokeWidth={1.8} /> <span>{tr("More")}</span>
         </button>
       </nav>
 
@@ -226,22 +227,22 @@ export function Shell() {
       )}
 
       {more && (
-        <Sheet title="More" onClose={() => setMore(false)}>
+        <Sheet title={tr("More")} onClose={() => setMore(false)}>
           <div className="appearance-row">
-            <span>Appearance</span>
+            <span>{tr("Appearance")}</span>
             <AppearanceControl />
           </div>
           <ul className="list grouped">
             {overflow.map((n) => (
               <li key={n.label}>
                 <NavLink className="item" to={link(n)} onClick={() => { tab(); setMore(false); }} {...warmProps(n)}>
-                  <n.icon size={20} /> <span className="main-col"><span className="title">{n.label}</span></span>
+                  <n.icon size={20} /> <span className="main-col"><span className="title">{tr(n.label)}</span></span>
                 </NavLink>
               </li>
             ))}
             <li>
               <button className="item" onClick={() => supabase.auth.signOut()}>
-                <LogOut size={20} /> <span className="main-col"><span className="title">Sign out</span></span>
+                <LogOut size={20} /> <span className="main-col"><span className="title">{tr("Sign out")}</span></span>
               </button>
             </li>
           </ul>
