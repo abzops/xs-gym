@@ -15,7 +15,7 @@ const en = {
   included: 'Included', notYet: 'Not yet available',
   upTo: (n: string, what: 'members') => `Up to ${n} active ${what}`, unlimitedMembers: 'Unlimited active members',
   staff: (n: number) => `${n} staff login${n === 1 ? '' : 's'} + owner`, unlimitedStaff: 'Unlimited staff logins',
-  everythingIn: (plan: string) => `Everything in ${plan}, plus:`, comingSoon: (label: string) => `${label} (coming soon)`,
+  everythingIn: (plan: string) => `Everything in ${plan}, plus:`,
   notSoldBtn: (yearly: boolean) => `Not sold ${yearly ? 'yearly' : 'monthly'}`,
   feature: (_key: string, label: string): string | null => label,
   tagline: (id: string, tagline: string | null): string | null => (id === 'pro' ? 'No member limit and more staff' : tagline),   // see NOT_OFFERED_YET
@@ -116,7 +116,7 @@ const ml: SubWords = {
   included: 'ഉണ്ട്', notYet: 'ഇപ്പോൾ ഇല്ല',
   upTo: (n) => `${n} സജീവ അംഗങ്ങൾ വരെ`, unlimitedMembers: 'സജീവ അംഗങ്ങൾക്ക് പരിധിയില്ല',
   staff: (n) => `${n} സ്റ്റാഫ് ലോഗിൻ + ഉടമ`, unlimitedStaff: 'സ്റ്റാഫ് ലോഗിന് പരിധിയില്ല',
-  everythingIn: (plan) => `${plan}-ലുള്ളതെല്ലാം, കൂടാതെ:`, comingSoon: (label) => `${label} (ഉടൻ വരും)`,
+  everythingIn: (plan) => `${plan}-ലുള്ളതെല്ലാം, കൂടാതെ:`,
   notSoldBtn: (yearly) => (yearly ? 'വർഷത്തേക്ക് ലഭ്യമല്ല' : 'മാസത്തേക്ക് ലഭ്യമല്ല'),
   feature: (key) => ML_FEATURES[key] ?? null,
   tagline: (id) => ML_TAGLINES[id] ?? null,

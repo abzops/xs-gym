@@ -73,6 +73,16 @@ for (const [size, w, h] of sizes) for (const big of [false, true]) for (const la
   }
   await ctx.close();
 }
+// The plan comparison on /pricing: all three plans on the screen, also with large text (QA, 25 Dec: Pro was cut off).
+for (const [w, h] of [[360, 740], [820, 1180]]) for (const big of [false, true]) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, bypassCSP: true }); await mockApi(ctx);
+  const page = await ctx.newPage(); await page.goto(`${baseUrl}pricing`, { waitUntil: 'networkidle' });
+  if (big) await page.addStyleTag({ content: 'html{font-size:130%!important}' });
+  await page.waitForTimeout(250);
+  const r = await page.evaluate(() => { const q = document.querySelector('.compare-wrap'); return [q.scrollWidth - q.clientWidth, q.querySelector('thead th:last-child').getBoundingClientRect().right - innerWidth]; });
+  checks++; if (r[0] > 1 || r[1] > 0) { fails++; console.log(`FAIL pricing comparison ${w}${big ? ' large' : ''}: ${r}`); }
+  await ctx.close();
+}
 await browser.close();
 console.log(`${checks - fails}/${checks} phone-fit checks passed`);
 process.exit(fails ? 1 : 0);

@@ -18,7 +18,7 @@ describe('plan cards claim only what is so', () => {
     for (const lang of ['en', 'ml'] as const) {
       const w = subWords(lang);
       const text = [...planLines(plans[1], features, plans, lang).map((l) => l.text), w.recommended, w.tagline('pro', 'No member limit, more staff and priority support')].join(' | ');
-      expect(text).not.toMatch(/popular|priority|WhatsApp|ആദ്യം മറുപടി|കൂടുതൽ പേർ/i);
+      expect(text).not.toMatch(/popular|priority|WhatsApp|coming soon|multi_branch|ഉടൻ വരും|ആദ്യം മറുപടി|കൂടുതൽ പേർ/i);
       expect(text).not.toMatch(/plus:|കൂടാതെ:/);   // nothing ready to add after "Everything in Growth"
     }
     expect(subWords('en').recommended).toBe('Recommended');
