@@ -43,6 +43,32 @@ try {
     assert.deepEqual(errors, []);
     await ctx.close();
   });
+  await check('a sheet opened right after another one closes stays open', async () => {
+    const { ctx, page, errors } = await open();
+    // A slow phone: the browser answers a Back 60 ms late, but goes to the page that was below when it was asked.
+    await page.addInitScript(() => {
+      let pushes = 0; const push = History.prototype.pushState;
+      History.prototype.pushState = function (...a) { pushes++; return push.apply(this, a); };
+      History.prototype.back = function () { const at = pushes; setTimeout(() => this.go(-1 - (pushes - at)), 60); };
+    });
+    await page.goto(`${g}/members`); await page.getByRole('heading', { name: 'Members' }).first().waitFor();
+    const sheet = page.getByRole('dialog');
+    const more = page.getByRole('button', { name: 'More' });
+    for (const gap of [60, 90, 110, 130, 160]) {
+      await more.tap(); await sheet.waitFor(); await page.waitForTimeout(450);
+      await page.evaluate((ms) => new Promise((done) => {
+        const button = [...document.querySelectorAll('nav.tabbar button')].pop();
+        new MutationObserver((_, o) => { if (document.querySelector('[role=dialog]')) return; o.disconnect(); setTimeout(() => { button.click(); done(); }, ms); }).observe(document.body, { childList: true, subtree: true });
+        document.querySelector('[role=dialog] [data-close]').click();
+      }), gap);
+      await page.waitForTimeout(900);
+      assert.equal(await sheet.count(), 1, `opened ${gap} ms later: closed by itself`);
+      assert.match(page.url(), /\/members$/);
+      await sheet.getByRole('button', { name: 'Close' }).tap(); await sheet.waitFor({ state: 'detached' }); await page.waitForTimeout(400);
+    }
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  });
   await check('typing in a sheet keeps the keyboard when the page behind refreshes', async () => {
     const { ctx, page, errors } = await open();
     await page.goto(`${g}/members/${members[0].id}`);
