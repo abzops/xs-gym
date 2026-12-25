@@ -14,13 +14,12 @@
 
 /** The policy date (YYYY-MM-DD) and version: both must be final before a release. */
 // v3 (24 Dec): point 8 now has the 2-day rule from the legal drafts (it replaces the 3 extra days).
-const VERSION = '2026-12-24-draft-v3';
+// v4 (25 Dec): no personal phone numbers.
+const VERSION = '2026-12-25-draft-v4';
 const EFFECTIVE = '[date]';
-/** Contact phones shown to customers (approved by Abhinand, 24 Dec 2026). Empty list = no phone lines. */
-const CONTACT_PHONES: ReadonlyArray<{ number: string; name: string }> = [
-  { number: '+91 79947 27876', name: 'Abhinand' },
-  { number: '+91 95269 36920', name: 'Shiva' },
-];
+/** Contact phones shown to customers. Empty since 25 Dec 2026 (Abhinand): no personal number is shown. The new
+ *  business number goes here when Abhinand gives it; every phone line then comes back by itself. Empty = no phone lines. */
+const CONTACT_PHONES: ReadonlyArray<{ number: string; name: string }> = [];
 // Non-breaking spaces keep each number on one line in the policy text.
 const CONTACT_PHONE = CONTACT_PHONES.map((p) => `${p.number.replace(/ /g, '\u00a0')} (${p.name})`).join(', ');
 const SELLER = 'Abhinand, trading as Xelorsoft';

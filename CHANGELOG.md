@@ -5,7 +5,7 @@ Versions follow semantic versioning from the first app release.
 
 
 ## Unreleased — payment text (feat/legal-payment-text)
-- Contact phones are one list: +91 79947 27876 (Abhinand) and +91 95269 36920 (Shiva), approved by Abhinand on 24 Dec 2026. Shown on the Terms, the Refund policy and the receipt. No address.
+- No phone number is shown on the Terms, the Refund policy or the receipt (Abhinand, 25 Dec 2026). The new business number will be added in one place later. No address.
 - xs-billing refuses an old app build that sends only `price` (no plan, no Terms tick) with "please refresh the app" (XS426).
 ## Unreleased — plan-end rule (feat/trial-end-notice)
 - UX review fixes, second part: view only keeps the write buttons in place but grey, and a tap (or opening Add member directly, or a save the server refuses) opens one "View only for now" sheet in both languages; the price shows on plan buttons and the pay page shows extra days from unused credit; plan buttons under the price at every size while a notice is active; Expense icon with the rupee sign.

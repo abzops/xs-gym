@@ -19,14 +19,13 @@ describe('legal wording (one file)', () => {
   });
 });
 
-describe('no address; contact phones from one list (Abhinand, 23–24 Dec)', () => {
+describe('no address; no personal phones (Abhinand, 23–25 Dec)', () => {
   it('no address anywhere', () => expect(JSON.stringify(LEGAL)).not.toMatch(/address\]|Address:/));
-  it('two contact phones, from one list, on the legal pages', () => {
-    expect(LEGAL.seller.phones.map((p) => p.number)).toEqual(['+91 79947 27876', '+91 95269 36920']);
-    const flat = (t: string) => t.replace(/\u00a0/g, ' ');
-    expect(flat(LEGAL.terms)).toContain('Phone: +91 79947 27876 (Abhinand), +91 95269 36920 (Shiva).');
-    expect(flat(LEGAL.refundPolicy)).toContain('+91 79947 27876 (Abhinand), +91 95269 36920 (Shiva)');
-    expect(JSON.stringify(LEGAL)).not.toMatch(/\[phone\]/);
+  it('no phone number at all until the business number is set (Abhinand, 25 Dec)', () => {
+    expect(LEGAL.seller.phones).toEqual([]);
+    expect(JSON.stringify(LEGAL)).not.toMatch(/Phone:|\[phone\]|\+91|[6-9]\d{4}[\s\u00a0-]?\d{5}/);
+    expect(LEGAL.terms).toContain('a sole proprietorship. Email: support@xelorsoft.com.');
+    expect(LEGAL.refundPolicy).toContain('[Name], Grievance Officer, support@xelorsoft.com.');
     expect(legalBlockers().join(' ')).not.toMatch(/phone/i);
   });
   it('policy date and version must be set before a release', () => {
