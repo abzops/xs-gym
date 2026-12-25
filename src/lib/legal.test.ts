@@ -24,7 +24,8 @@ describe('no address; no personal phones (Abhinand, 23–25 Dec)', () => {
   it('no phone number at all until the business number is set (Abhinand, 25 Dec)', () => {
     expect(LEGAL.seller.phones).toEqual([]);
     expect(JSON.stringify(LEGAL)).not.toMatch(/Phone:|\[phone\]|\+91|[6-9]\d{4}[\s\u00a0-]?\d{5}/);
-    expect(LEGAL.terms).toContain('a sole proprietorship. Email: support@xelorsoft.com.');
+    expect(LEGAL.terms).toContain('Sold by Abhinand, trading as Xelorsoft. Email: support@xelorsoft.com.');
+    expect(LEGAL.terms).not.toMatch(/Siva|Shiva|sole proprietorship/);
     expect(LEGAL.refundPolicy).toContain('[Name], Grievance Officer, support@xelorsoft.com.');
     expect(legalBlockers().join(' ')).not.toMatch(/phone/i);
   });

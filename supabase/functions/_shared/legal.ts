@@ -14,8 +14,8 @@
 
 /** The policy date (YYYY-MM-DD) and version: both must be final before a release. */
 // v3 (24 Dec): point 8 now has the 2-day rule from the legal drafts (it replaces the 3 extra days).
-// v4 (25 Dec): no personal phone numbers.
-const VERSION = '2026-12-25-draft-v4';
+// v5 (25 Dec): point 1 first explains XS Gym and Xelorsoft (Siva Sankar's correction); no personal phone numbers.
+const VERSION = '2026-12-25-draft-v5';
 const EFFECTIVE = '[date]';
 /** Contact phones shown to customers. Empty since 25 Dec 2026 (Abhinand): no personal number is shown. The new
  *  business number goes here when Abhinand gives it; every phone line then comes back by itself. Empty = no phone lines. */
@@ -112,7 +112,7 @@ ${GRIEVANCE}. We confirm your complaint within 48 hours and answer within one mo
 Effective ${EFFECTIVE}.
 
 ## 1. Who we are
-XS Gym is sold by ${SELLER}, a sole proprietorship. ${CONTACT_PHONE ? `Phone: ${CONTACT_PHONE}. ` : ''}Email: ${EMAIL}. "You" means the gym or business that uses XS Gym.
+XS Gym is an online app that helps a gym run its members, memberships, payments and reports. Xelorsoft is the name we use to make and sell business apps such as XS Gym. Sold by ${SELLER}. ${CONTACT_PHONE ? `Phone: ${CONTACT_PHONE}. ` : ''}Email: ${EMAIL}. "You" means the gym or business that uses XS Gym.
 
 ## 2. Agreeing
 You agree to these Terms when you tick the box and create an account, or when you pay. You must be 18 or older and allowed to act for the gym.
