@@ -34,6 +34,9 @@ const dayIn = (lang: Lang) => (iso: string | null | undefined) => (iso ? dayOf(i
 
 const PAY_TONE: Record<SaasPayment['status'], string> = { paid: 'ok', created: 'warn', expired: 'neutral', cancelled: 'neutral', failed: 'bad' };
 
+/** Payments whose receipt sheet was already shown since the app was opened. */
+const receiptsShown = new Set<string>();
+
 export function BillingPage() {
   const { gym, can, entitlements: ent, canWrite } = useGym();
   const owner = can('billing.manage');
@@ -64,9 +67,13 @@ export function BillingPage() {
     mutationFn: (id: string) => checkSubscriptionPayment(gym.id, id),
     onSuccess: async (r) => { setResult(r); await refresh(); },
   });
-  // Confirmed payment: a receipt sheet until the owner taps Done.
+  // Confirmed payment: a receipt sheet until the owner taps Done. Once only: Back to this address must not open it again.
   const [receiptFor, setReceiptFor] = useState<string | null>(null);
-  useEffect(() => { if (result?.status === 'paid' && result.grants_access !== false && returned) setReceiptFor(returned); }, [result, returned]);
+  useEffect(() => {
+    if (result?.status !== 'paid' || result.grants_access === false || !returned || receiptsShown.has(returned)) return;
+    receiptsShown.add(returned);
+    setReceiptFor(returned);
+  }, [result, returned]);
   const dismissReceipt = () => { setReceiptFor(null); setParams(new URLSearchParams(), { replace: true }); };
   const receipt = payments.data?.find((p) => p.id === receiptFor && p.status === 'paid');
   const checked = useRef<string | null>(null);

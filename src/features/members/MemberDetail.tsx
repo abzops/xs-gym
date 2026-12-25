@@ -1,11 +1,12 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Archive, ArrowLeft, CalendarCog, Pause, Pencil, Phone, Play, RefreshCw, Trash2, Wallet } from 'lucide-react';
 import { useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useParams } from 'react-router';
 import { useGym } from '../../app/gym';
 import { BackLink, Empty, Loading, Notice, PushLink, Sheet, StatusBadge, initials, useToast } from '../../components/ui';
 import { formatDate, formatDateTime } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
+import { useLinkOnce } from '../../lib/linkOnce';
 import { formatINR } from '../../lib/money';
 import { rpc } from '../../lib/supabase';
 import { METHOD_LABEL, type Membership, type Payment } from '../../lib/types';
@@ -22,20 +23,18 @@ export function MemberDetail() {
   const { memberId = '' } = useParams();
   const { gym, can, role } = useGym();
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
   const qc = useQueryClient();
   const toast = useToast();
   const member = useMember(gym.id, memberId);
   const canMoney = can('payments.read');
   const history = useMemberHistory(gym.id, memberId, canMoney);
   // ?sell=1 opens a plan sale; ?edit=1 (from XS AI, for personal details) opens Edit member.
-  const [dialog, setDialog] = useState<Dialog>(params.get('sell') === '1' && can('memberships.sell') ? 'sell' : params.get('edit') === '1' && can('members.write') ? 'edit' : null);
+  const [openDialog, setDialog] = useState<Dialog>(null);
+  const linked = useLinkOnce(['sell', 'edit'], (name) => { if (can(name === 'sell' ? 'memberships.sell' : 'members.write')) setDialog(name); });
+  const dialog = linked ? null : openDialog;
   const base = `/g/${gym.slug}`;
 
-  const close = () => {
-    setDialog(null);
-    if (params.has('sell') || params.has('edit')) setParams((p) => { p.delete('sell'); p.delete('edit'); return p; }, { replace: true });
-  };
+  const close = () => setDialog(null);
   const refresh = () => Promise.all([
     qc.invalidateQueries({ queryKey: ['member', gym.id, memberId] }),
     qc.invalidateQueries({ queryKey: ['member-history', gym.id, memberId] }),
