@@ -166,7 +166,7 @@ for (const lang of process.env.SCREENS ? [] : ['ml', 'en']) {
 const SCREENS = [
   ['home', ''], ['members', '/members'], ['member', '/members/33333333-3333-4333-8333-333333333331'], ['add-member', '/members/new'],
   ['payments', '/payments'], ['analytics', '/analytics'], ['enquiries', '/enquiries'], ['plans', '/plans'], ['expenses', '/expenses'],
-  ['settings', '/settings'], ['import', '/members/import'], ['sign-in', null]];
+  ['settings', '/settings'], ['import', '/members/import'], ['receipt', '/receipts/py1'], ['sign-in', null]];
 const only = process.env.SCREENS?.split(',');
 for (const lang of ['ml', 'en']) for (const [k, path] of SCREENS) {
   if (only && !only.includes(k)) continue;

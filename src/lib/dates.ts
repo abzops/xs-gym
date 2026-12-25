@@ -26,6 +26,7 @@ export function monthShort(m: number): string { return (ml() ? MONTHS_ML : MONTH
 /** Dates written by the server inside a text ('Monthly · 20 Oct 2026 – 19 Nov 2026') in the chosen language. */
 export function localDates(text: string): string {
   if (!ml()) return text;
+  if (text === 'Admission fee') return 'അഡ്മിഷൻ ഫീസ്';   // the one fixed charge name the server writes
   return text.replace(/\b(\d{1,2}) (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) (\d{4})\b/g,
     (_, d: string, m: string, y: string) => `${d} ${MONTHS_ML[MONTHS.indexOf(m)]} ${y}`);
 }

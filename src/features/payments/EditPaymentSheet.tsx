@@ -10,8 +10,8 @@ import { METHOD_LABEL, type Method, type Payment } from '../../lib/types';
 import { tr } from '../../lib/i18n';
 
 const METHODS: { value: Method; label: string }[] = [
-  { value: 'cash', label: 'Cash' }, { value: 'upi', label: 'UPI' },
-  { value: 'card', label: 'Card' }, { value: 'bank', label: 'Bank' }, { value: 'other', label: 'Other' },
+  { value: 'cash', label: tr('Cash') }, { value: 'upi', label: 'UPI' },
+  { value: 'card', label: tr('Card') }, { value: 'bank', label: tr('Bank') }, { value: 'other', label: tr('Other') },
 ];
 
 /** Corrections reverse the old entry and record an audited replacement in ONE
@@ -50,7 +50,7 @@ export function EditPaymentSheet({ payment, onClose }: { payment: Payment; onClo
         qc.invalidateQueries({ queryKey: ['analytics', gym.id] }),
         qc.invalidateQueries({ queryKey: ['daily-report', gym.id] }),
       ]);
-      toast('Payment corrected. Original moved to Payments → Archive (reversed).');
+      toast(tr('Payment corrected. Original moved to Payments → Archive (reversed).'));
       onClose();
       navigate(`/g/${gym.slug}/receipts/${next.id}`);
     },
@@ -64,33 +64,31 @@ export function EditPaymentSheet({ payment, onClose }: { payment: Payment; onClo
     save.mutate();
   };
   return (
-    <Sheet title="Edit payment" onClose={onClose}>
+    <Sheet title={tr("Edit payment")} onClose={onClose}>
       <form className="stack lg" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <Notice tone="warn">
-          Financial records cannot be overwritten. Save will reverse the original receipt and
-          record a corrected replacement dated today. The original remains in
-          Payments → Archive (reversed), with an audit trail. Check the details before saving.
+          {tr("Financial records cannot be overwritten. Save will reverse the original receipt and record a corrected replacement dated today. The original remains in Payments → Archive (reversed), with an audit trail. Check the details before saving.")}
         </Notice>
-        <Field label="Correct amount received" error={amount && !paise ? 'Enter a valid amount' : null}>
+        <Field label={tr("Correct amount received")} error={amount && !paise ? tr('Enter a valid amount') : null}>
           <input className="input num" inputMode="decimal" autoFocus
             value={amount} onChange={(e) => setAmount(e.target.value)}
             aria-invalid={!!amount && !paise} />
         </Field>
-        <Segmented label="Payment method" value={method} options={METHODS} onChange={setMethod} />
-        <Field label="UPI / bank / card reference (optional)">
+        <Segmented label={tr("Payment method")} value={method} options={METHODS} onChange={setMethod} />
+        <Field label={tr("UPI / bank / card reference (optional)")}>
           <input className="input" value={reference} onChange={(e) => setReference(e.target.value)} />
         </Field>
-        <Field label="Note (optional)">
+        <Field label={tr("Note (optional)")}>
           <input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} />
         </Field>
-        <Field label="Reason for correction (required)">
+        <Field label={tr("Reason for correction (required)")}>
           <input className="input" value={reason} onChange={(e) => setReason(e.target.value)}
-            placeholder="e.g. wrong amount" />
+            placeholder={tr("e.g. wrong amount")} />
         </Field>
         {save.error && <Notice tone="bad">{errorMessage(save.error)}</Notice>}
         <button className="btn primary block" disabled={!valid || save.isPending}>
           {save.isPending ? <span className="spinner" /> :
-            paise ? `Save corrected ${formatINR(paise)} ${tr(METHOD_LABEL[method])}` : 'Save correction'}
+            paise ? tr('Save corrected {amount} {method}', { amount: formatINR(paise), method: tr(METHOD_LABEL[method]) }) : tr('Save correction')}
         </button>
       </form>
     </Sheet>
