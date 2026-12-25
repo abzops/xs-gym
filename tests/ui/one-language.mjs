@@ -87,7 +87,7 @@ async function open(ent, lang, { staff = false, large = false, signedOut = false
 }
 const shot = async (page, name) => { await page.screenshot({ path: `${outDir}/${name}.png`, fullPage: true }); shots++; };
 
-for (const lang of process.env.SCREENS ? [] : ['ml', 'en']) {
+for (const lang of process.env.SCREENS || process.env.SCREENS_ONLY ? [] : ['ml', 'en']) {
   // Subscription page for every kind of state, both cycles, and the pay sheet.
   for (const [k, ent] of Object.entries(S)) {
     const { ctx, page, errors } = await open(ent, lang);
@@ -167,7 +167,8 @@ const SCREENS = [
   ['home', ''], ['members', '/members'], ['member', '/members/33333333-3333-4333-8333-333333333331'], ['add-member', '/members/new'],
   ['payments', '/payments'], ['analytics', '/analytics'], ['enquiries', '/enquiries'], ['plans', '/plans'], ['expenses', '/expenses'],
   ['settings', '/settings'], ['import', '/members/import'], ['receipt', '/receipts/py1'], ['sign-in', null]];
-const only = process.env.SCREENS?.split(',');
+// Screens done so far (25 Dec: menu, Home, Members, member page, add member); SCREENS=... picks others.
+const only = (process.env.SCREENS || 'home,members,member,add-member,import').split(',');
 for (const lang of ['ml', 'en']) for (const [k, path] of SCREENS) {
   if (only && !only.includes(k)) continue;
   for (const [w, h] of [[360, 740], [1366, 800]]) {

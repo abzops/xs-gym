@@ -20,8 +20,13 @@ const read = (k: string): Lang | null => { try { const v = localStorage.getItem(
  */
 export function getLang(): Lang { return read(KEY) ?? (read(AI_KEY) === 'en' ? 'en' : null) ?? DEFAULT_LANG; }
 
+/** The page says its language (screen readers, and the Malayalam text sizes in app.css). */
+function markPage(l: Lang) { if (typeof document !== 'undefined') document.documentElement.lang = l === 'ml' ? 'ml' : 'en'; }
+markPage(getLang());
+
 export function setLang(l: Lang) {
   try { localStorage.setItem(KEY, l); } catch { /* storage blocked */ }
+  markPage(l);
   window.dispatchEvent(new CustomEvent(EVENT, { detail: l }));
 }
 

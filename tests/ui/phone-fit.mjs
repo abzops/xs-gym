@@ -14,7 +14,8 @@ members[1].full_name = 'Sreelakshmi Venugopalan Nair Thiruvananthapuram';
 
 const sizes = (process.env.SIZES ?? 'phone,tablet').split(',').map((n) => ({ phone: [360, 740], tablet: [820, 1180], laptop: [1366, 800] }[n] && [n, ...{ phone: [360, 740], tablet: [820, 1180], laptop: [1366, 800] }[n]]));
 const screens = [['member', `/members/${members[0].id}`], ['members', '/members'], ['enquiries', '/enquiries'], ['analytics', '/analytics'], ['expenses-add', '/expenses?new=1'], ['payments', '/payments'], ['receipt', '/receipts/py1'], ['sub-receipt', '/billing/invoice/inv1'],
-  ['expenses', '/expenses'], ['settings', '/settings'], ['billing', '/billing'], ['dashboard', '']];
+  ['expenses', '/expenses'], ['settings', '/settings'], ['billing', '/billing'], ['dashboard', ''], ['add-member', '/members/new'], ['import', '/members/import']]
+  .filter(([n]) => !process.env.SCREENS || process.env.SCREENS.split(',').includes(n));
 
 const browser = await chromium.launch();
 let fails = 0, checks = 0;
@@ -30,7 +31,7 @@ for (const [size, w, h] of sizes) for (const big of [false, true]) for (const la
     const r = await page.evaluate(() => {
       const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
       const cut = [];
-      for (const el of document.querySelectorAll('main *')) {
+      for (const el of document.querySelectorAll('main *, nav *, .tabbar *')) {
         const cs = getComputedStyle(el);
         if (cs.display === 'none' || cs.visibility === 'hidden' || !el.offsetParent && cs.position !== 'fixed') continue;
         const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());

@@ -164,6 +164,8 @@ a, button, input, select, textarea, label { touch-action: manipulation; }
   transition: color 120ms ease, transform 120ms var(--ease-out);
 }
 .tabbar a > span, .tabbar button > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Malayalam words are longer: one size smaller in the tab bar so 'അംഗങ്ങൾ' fits, also with large text. */
+html[lang="ml"] .tabbar a, html[lang="ml"] .tabbar button { font-size: min(0.72rem, 12px); letter-spacing: 0; }
 .tabbar a:active, .tabbar button:active { transform: scale(0.9); }
 .tabbar .active { color: var(--ink); }
 .tabbar .active svg { stroke-width: 2.3; }
