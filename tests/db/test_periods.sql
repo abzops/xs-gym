@@ -257,7 +257,7 @@ select t.eq(to_char((t.per('m1b', 'a')).ends_at at time zone 'Asia/Kolkata', 'DD
 -- Cancelled trial, then the job, then paid.
 select t.gym('m1c');
 select t.as_user(t.id('u_m1c')); select public.cancel_subscription(t.id('g_m1c'), 'test'); reset role;
-update public.gym_subscriptions set trial_ends_at = trial_ends_at - interval '18 days', cancel_effective_at = cancel_effective_at - interval '18 days' where gym_id = t.id('g_m1c');
+update public.gym_subscriptions set trial_ends_at = trial_ends_at - interval '34 days', cancel_effective_at = cancel_effective_at - interval '34 days' where gym_id = t.id('g_m1c');
 select public.billing_tick();
 select t.eq((t.sub(t.id('g_m1c'))).state, 'EXPIRED', 'M1: cancelled trial marked EXPIRED by the job');
 select t.plink('m1c', 'a', 'starter', 'monthly'); select t.ppay('m1c', 'a');

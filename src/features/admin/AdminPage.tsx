@@ -271,7 +271,7 @@ function PricingTab({ role }: { role: AdminRole }) {
   const [reason, setReason] = useState('');
   const save = useMutation({
     mutationFn: () => adminSavePlanVersion({
-      plan: form!.plan, monthly: parseINR(form!.monthly), annual: parseINR(form!.annual), trial_days: Number(form!.trial || 14), features: form!.features,
+      plan: form!.plan, monthly: parseINR(form!.monthly), annual: parseINR(form!.annual), trial_days: Number(form!.trial || 30), features: form!.features,
       member_limit: form!.members ? Number(form!.members) : null, staff_limit: form!.staff ? Number(form!.staff) : null, branch_limit: Number(form!.branches || 1), notes: form!.notes,
     }),
     onSuccess: async () => { setForm(null); await qc.invalidateQueries({ queryKey: ['admin-versions'] }); toast('Draft saved — not on sale until activated'); },

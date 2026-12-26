@@ -79,7 +79,7 @@ CANCELED ──period/trial end──► EXPIRED          (resume before the end
   A hand edit of the old columns is translated into the new model and logged.
 
 ### Trial
-14 days for new gyms (setting; Abhinand, 22 Dec 2026), features of the trial plan (Pro). Once per customer: the owner's
+30 days for new gyms (setting; Abhinand, 26 Dec 2026; it was 14 for a few days, and those trials keep their dates), features of the trial plan (Pro). Once per customer: the owner's
 email (Gmail dots/+tags removed) and the gym phone are hashed into
 `saas_trial_registry`; a match starts the gym EXPIRED with a clear "choose a plan".
 Admins can extend or restore a trial (audited).

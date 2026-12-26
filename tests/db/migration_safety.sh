@@ -121,7 +121,7 @@ echo "after upgrade: access $after_access"
   && ok "upgrade: trial gym records member payments" || fail "trial gym cannot record a payment"
 # the trial that would have locked on its end date is now complimentary
 [ "$(q "select private.can_write((select v from public.zz_ids where k = 'gym102'))")" = "t" ] && ok "upgrade: trial gym keeps writing until its trial ends" || fail "trial gym"
-[ "$(q "$TRIAL_END")" = "$before_trial_end" ] && ok "upgrade: running 30-day trial keeps its end date (new gyms get 14 days)" || fail "trial end moved: $(q "$TRIAL_END") (was $before_trial_end)"
+[ "$(q "$TRIAL_END")" = "$before_trial_end" ] && ok "upgrade: running 30-day trial keeps its end date" || fail "trial end moved: $(q "$TRIAL_END") (was $before_trial_end)"
 [ "$(q "select v.features->>'xs_ai' from public.gym_subscriptions s join public.saas_plan_versions v on v.id = s.plan_version_id where s.gym_id = (select v from public.zz_ids where k = 'gym102')")" = "true" ] && ok "upgrade: trial gym has Pro features" || fail "trial features"
 before_snap=$(q "$SNAP")
 
@@ -140,11 +140,13 @@ before_snap=$(q "$SNAP")
 [ "$(q "$ACCESS")" = "$before_access" ] && ok "re-upgrade: same access as before" || fail "re-upgrade access: $(q "$ACCESS")"
 
 # --- later migrations: upgrade → undo → upgrade, nobody's rows or access change -----
+ENDS="select string_agg(gym_id || '=' || coalesce(trial_ends_at::text, '-'), ',' order by gym_id) from public.gym_subscriptions"
 for L in "${LATER[@]}"; do
-  before_l=$(q "$ACCESS")
+  before_l=$(q "$ACCESS"); before_ends=$(q "$ENDS")
   "${PSQL[@]}" -1 -f "$ROOT/supabase/migrations/$L"
   [ "$(q "$SNAP")" = "$before_snap" ] && ok "$L: rows unchanged" || fail "$L changed rows"
   [ "$(q "$ACCESS")" = "$before_l" ] && ok "$L: every gym keeps its access" || fail "$L access: $(q "$ACCESS") (was $before_l)"
+  [ "$(q "$ENDS")" = "$before_ends" ] && ok "$L: every trial keeps its end date" || fail "$L moved a trial end"
   [ -f "$ROOT/supabase/rollback/${L%.sql}.down.sql" ] || fail "$L has no undo script"
   "${PSQL[@]}" -1 -f "$ROOT/supabase/rollback/${L%.sql}.down.sql"
   [ "$(q "$SNAP")" = "$before_snap" ] && ok "$L undo: rows unchanged" || fail "$L undo changed rows"

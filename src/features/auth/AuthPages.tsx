@@ -107,7 +107,7 @@ export function LoginPage() {
   }
 
   const title = mode === 'signin' ? 'Sign in to XS Gym' : mode === 'signup' ? 'Create your account' : 'Reset password';
-  const sub = mode === 'signin' ? 'Welcome back.' : mode === 'signup' ? '14 days free. Every feature.' : 'We’ll email you a link.';
+  const sub = mode === 'signin' ? 'Welcome back.' : mode === 'signup' ? '30 days free. Every feature.' : 'We’ll email you a link.';
   const action = mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send link';
   const ready = !!email && (mode === 'reset' || !!password) && (mode !== 'signup' || !!name.trim());
 
@@ -200,7 +200,7 @@ export function SetupGym() {
   });
   return (
     <AuthLayout back={false}>
-      <div className="ios-titles"><h1>Set up your gym</h1><p className="muted">Your 14-day trial starts now.</p></div>
+      <div className="ios-titles"><h1>Set up your gym</h1><p className="muted">Your 30-day trial starts now.</p></div>
       <form className="ios-form" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
         <div className="group">
           <Row label="Gym name" value={name} onChange={setName} autoComplete="organization" />
