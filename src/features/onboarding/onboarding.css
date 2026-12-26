@@ -33,7 +33,7 @@
 /* phone with large text: the choices share the row instead of running out of their card (QA 3ed1659) */
 @media (max-width: 719px) {
   .onb-body .segmented { display: flex; max-width: 100%; }
-  .onb-body .segmented button { flex: 1 1 auto; min-width: 0; padding: 2px 5px; white-space: normal; line-height: 1.2; }
+  .onb-body .segmented button { flex: 1 1 auto; padding: 2px 5px; white-space: normal; line-height: 1.2; }
 }
 @keyframes onb-in { from { opacity: 0; transform: translateY(8px); } }
 @media (prefers-reduced-motion: reduce) { .onb-body { animation: none; } }
