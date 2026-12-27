@@ -126,7 +126,7 @@ async function start(b: Record<string, unknown>, token: string) {
   }
 
   // 0. The owner must have ticked the Terms box for the current version.
-  if (tiered && b.terms_version !== LEGAL.version) throw new ApiError('XS428: please read and accept the current Terms and Refund Policy before paying', 400);
+  if (tiered && b.terms_version !== LEGAL.version) throw new ApiError('XS428: please refresh the app (close and reopen it), then read and accept the current Terms and Refund Policy before paying', 400);
 
   // 1. Permission and price, decided by the database as the owner.
   const p = (tiered

@@ -27,12 +27,13 @@ function Text({ src }: { src: string }) {
         const lines = block.split('\n');
         return (
           <Fragment key={i}>
-            {lines.map((l, j) => {
+            {lines.map((l, j) => { // in the order of the text: a sentence before its list stays before it
               if (l.startsWith('## ')) return i === 0 && j === 0 ? <h1 key={j}>{l.slice(3)}</h1> : <h2 key={j}>{l.slice(3)}</h2>;
-              return null;
+              if (!l.startsWith('- ')) return <p key={j}>{l}</p>;
+              if (lines[j - 1]?.startsWith('- ')) return null; // part of the list that began above
+              const end = lines.findIndex((x, k) => k > j && !x.startsWith('- '));
+              return <ul key={j}>{lines.slice(j, end < 0 ? undefined : end).map((x, k) => <li key={k}>{x.slice(2)}</li>)}</ul>;
             })}
-            {lines.some((l) => l.startsWith('- ')) && <ul>{lines.filter((l) => l.startsWith('- ')).map((l, j) => <li key={j}>{l.slice(2)}</li>)}</ul>}
-            {lines.filter((l) => !l.startsWith('## ') && !l.startsWith('- ')).map((l, j) => <p key={`p${j}`}>{l}</p>)}
           </Fragment>
         );
       })}
