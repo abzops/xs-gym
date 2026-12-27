@@ -70,6 +70,8 @@ jobs:
           node tests/ui/end-dates.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/end-dates
           node tests/ui/one-language.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/one-language
           node tests/ui/phone-fit.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/phone-fit
+          mkdir -p /tmp/xs-ai-screens/setup-fit
+          node tests/ui/setup-fit.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/setup-fit
       - uses: actions/upload-artifact@v4
         if: always()
         with:

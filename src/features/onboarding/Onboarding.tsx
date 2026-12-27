@@ -226,7 +226,7 @@ function DoneStep({ made, onGo }: { made: { plans: number; member: string; team:
   return (
     <div className="stack lg">
       <div className="onb-done-mark" aria-hidden><Check size={40} strokeWidth={2.5} /></div>
-      <Head title="You're all set" sub={`Your 14-day free trial is running. Here is what's ready:`} />
+      <Head title="You're all set" sub={`Your 30-day free trial is running. Here is what's ready:`} />
       <ul className="card onb-summary">{lines.map(([ok, l]) => <li key={l} className={ok ? '' : 'todo'}>{ok ? <Check size={16} aria-hidden /> : <span className="todo-dot" aria-hidden />} {l}</li>)}</ul>
       <div className="onb-tips">
         <div><Sparkles size={18} aria-hidden /><span><b>Ask XS AI</b> — “Renew Anjali on Monthly” or “Who has dues?” in English or Malayalam.</span></div>

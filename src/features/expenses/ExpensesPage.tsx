@@ -2,11 +2,11 @@ import { expensesMonthQuery } from '../../lib/sections';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
 import { useGym } from '../../app/gym';
 import { Empty, Field, Loading, Notice, Segmented, Sheet, useToast } from '../../components/ui';
 import { formatDate, todayInGym } from '../../lib/dates';
 import { errorMessage } from '../../lib/errors';
+import { useLinkOnce } from '../../lib/linkOnce';
 import { formatINR, parseINR } from '../../lib/money';
 import { newKey, rpc, supabase } from '../../lib/supabase';
 import { METHOD_LABEL, type Method } from '../../lib/types';
@@ -16,10 +16,10 @@ const DEFAULT_CATEGORIES = ['Rent', 'Electricity', 'Salaries', 'Equipment', 'Mai
 
 export function ExpensesPage() {
   const { gym, can } = useGym();
-  const [params, setParams] = useSearchParams();
   const qc = useQueryClient();
   const toast = useToast();
-  const [adding, setAdding] = useState(params.get('new') === '1' && can('expenses.record'));
+  const [adding, setAdding] = useState(false);
+  const linked = useLinkOnce(['new'], () => { if (can('expenses.record')) setAdding(true); });   // Home → Expense
   const [reversing, setReversing] = useState<string | null>(null);
   const month = todayInGym(gym.timezone).slice(0, 7);
   const [period, setPeriod] = useState(month);
@@ -32,8 +32,6 @@ export function ExpensesPage() {
     acc[k] = (acc[k] ?? 0) + x.amount_paise;
     return acc;
   }, {})).sort((a, b) => b[1] - a[1]);
-
-  const close = () => { setAdding(false); if (params.has('new')) setParams({}, { replace: true }); };
 
   return (
     <div className="stack lg">
@@ -72,7 +70,7 @@ export function ExpensesPage() {
           </ul>
         )}
 
-      {adding && <ExpenseSheet onClose={close} />}
+      {adding && !linked && <ExpenseSheet onClose={() => setAdding(false)} />}
       {reversing && (
         <ReasonSheet title="Reverse expense" confirmLabel="Reverse expense" onClose={() => setReversing(null)}
           warning="The expense stays in history marked as reversed and no longer counts in totals."

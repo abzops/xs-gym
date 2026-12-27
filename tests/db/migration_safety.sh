@@ -130,7 +130,7 @@ echo "after upgrade: access $after_access"
   && ok "upgrade: trial gym records member payments" || fail "trial gym cannot record a payment"
 # the trial that would have locked on its end date is now complimentary
 [ "$(q "select private.can_write((select v from public.zz_ids where k = 'gym102'))")" = "t" ] && ok "upgrade: trial gym keeps writing until its trial ends" || fail "trial gym"
-[ "$(q "$TRIAL_END")" = "$before_trial_end" ] && ok "upgrade: running 30-day trial keeps its end date (new gyms get 14 days)" || fail "trial end moved: $(q "$TRIAL_END") (was $before_trial_end)"
+[ "$(q "$TRIAL_END")" = "$before_trial_end" ] && ok "upgrade: running 30-day trial keeps its end date" || fail "trial end moved: $(q "$TRIAL_END") (was $before_trial_end)"
 [ "$(q "select v.features->>'xs_ai' from public.gym_subscriptions s join public.saas_plan_versions v on v.id = s.plan_version_id where s.gym_id = (select v from public.zz_ids where k = 'gym102')")" = "true" ] && ok "upgrade: trial gym has Pro features" || fail "trial features"
 before_snap=$(q "$SNAP")
 
@@ -151,9 +151,10 @@ apply_later
 [ "$(q "$ACCESS")" = "$before_access" ] && ok "re-upgrade: same access as before" || fail "re-upgrade access: $(q "$ACCESS")"
 
 # --- later migrations (all applied above): each one's undo and re-apply, newest first -----
+ENDS="select string_agg(gym_id || '=' || coalesce(trial_ends_at::text, '-'), ',' order by gym_id) from public.gym_subscriptions"
 for (( i=${#LATER[@]}-1; i>=0; i-- )); do
   L="$(basename "${LATER[$i]}")"
-  before_l=$(q "$ACCESS")
+  before_l=$(q "$ACCESS"); before_ends=$(q "$ENDS")
   [ -f "$ROOT/supabase/rollback/${L%.sql}.down.sql" ] || fail "$L has no undo script"
   "${PSQL[@]}" -1 -f "$ROOT/supabase/rollback/${L%.sql}.down.sql"
   [ "$(q "$SNAP")" = "$before_snap" ] && ok "$L undo: rows unchanged" || fail "$L undo changed rows"
@@ -169,6 +170,7 @@ for (( i=${#LATER[@]}-1; i>=0; i-- )); do
   "${PSQL[@]}" -1 -f "$ROOT/supabase/migrations/$L"
   [ "$(q "$SNAP")" = "$before_snap" ] && ok "$L re-applied: rows unchanged" || fail "$L re-apply changed rows"
   [ "$(q "$ACCESS")" = "$before_l" ] && ok "$L re-applied: same access" || fail "$L re-apply access"
+  [ "$(q "$ENDS")" = "$before_ends" ] && ok "$L re-applied: every trial keeps its end date" || fail "$L moved a trial end"
   if [[ "$L" == *paid_periods* ]]; then
     [ "$(q "select (select count(*) from public.saas_periods) = (select count(*) from public.saas_payments where status = 'paid' and coalesce(grants_access, true) and period_start is not null)")" = "t" ] \
       && ok "paid_periods: one period for every paid payment" || fail "paid_periods backfill count"

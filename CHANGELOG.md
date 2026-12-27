@@ -5,8 +5,13 @@ Versions follow semantic versioning from the first app release.
 
 
 ## Unreleased — payment text (feat/legal-payment-text)
+- Final Terms and Refund Policy, version 2026-12-27-v1, with the support email only (Abhinand, 27 Dec 2026).
 - No phone number is shown on the Terms, the Refund policy or the receipt (Abhinand, 25 Dec 2026). The new business number will be added in one place later. No address.
 - xs-billing refuses an old app build that sends only `price` (no plan, no Terms tick) with "please refresh the app" (XS426).
+
+## 30-day free trial (26 Dec 2026)
+- New gyms get a **30-day** free trial (was 14; Abhinand, 26 Dec 2026). The setting and every text changed together. Trials already running keep their end date.
+
 ## Unreleased — plan-end rule (feat/trial-end-notice)
 - UX review fixes, second part: view only keeps the write buttons in place but grey, and a tap (or opening Add member directly, or a save the server refuses) opens one "View only for now" sheet in both languages; the price shows on plan buttons and the pay page shows extra days from unused credit; plan buttons under the price at every size while a notice is active; Expense icon with the rupee sign.
 - QA G4 fixes (24 Dec 2026): main 9494c5c merged (live XS AI privacy fix); a plan paid early starts with its period, the trial or old plan stays until then; upgrade credit counts every paid day ahead, and credit worth more than the new price becomes extra days, shown on the pay page; months counted on the India calendar; free access and hand-made periods end on their date, then the 2-day rule; a smaller plan can be paid during the 2 days; the pay link closes at the end of the last day; admin settings text no longer says 3 days. Tests with QA's numbers in `tests/db/test_qa_g4.sql` (fail on a4b0b9f).
