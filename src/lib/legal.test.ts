@@ -5,9 +5,9 @@ describe('legal wording (one file)', () => {
   it('is the final text: no placeholder, a real date and version', () => {
     expect(legalPlaceholders()).toEqual([]);
     expect(legalBlockers()).toEqual([]);
-    expect(LEGAL.version).toBe('2026-12-27-v1');
-    expect(LEGAL.terms).toContain('Effective 27 December 2026.');
-    expect(LEGAL.refundPolicy).toContain('Effective 27 December 2026. Seller: Abhinand, trading as Xelorsoft.');
+    expect(LEGAL.version).toBe('2026-12-29-v1');
+    expect(LEGAL.terms).toContain('Effective 29 December 2026.');
+    expect(LEGAL.refundPolicy).toContain('Effective 29 December 2026. Seller: Abhinand, trading as Xelorsoft.');
   });
   it('uses the approved refund text and never the old one', () => {
     expect(LEGAL.refundShort).toMatch(/^You had a free trial, so we don't refund if you change your mind\./);

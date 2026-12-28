@@ -15,9 +15,9 @@
 // v3 (24 Dec): point 8 now has the 2-day rule from the legal drafts (it replaces the 3 extra days).
 // v5 (25 Dec): point 1 first explains XS Gym and Xelorsoft (Siva Sankar's correction); no personal phone numbers.
 // 27 Dec: the final text, with the support email only until there is a business number (Abhinand).
-const VERSION = '2026-12-27-v1';
-const EFFECTIVE = '2026-12-27';
-/** The same date as people read it: 27 December 2026. */
+const VERSION = '2026-12-29-v1';
+const EFFECTIVE = '2026-12-29';
+/** The same date as people read it: 29 December 2026. */
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const EFFECTIVE_TEXT = `${Number(EFFECTIVE.slice(8))} ${MONTHS[Number(EFFECTIVE.slice(5, 7)) - 1]} ${EFFECTIVE.slice(0, 4)}`;
 /** Contact phones shown to customers. Empty since 25 Dec 2026 (Abhinand): no personal number is shown. The new

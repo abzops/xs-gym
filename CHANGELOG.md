@@ -5,7 +5,7 @@ Versions follow semantic versioning from the first app release.
 
 
 ## Unreleased — payment text (feat/legal-payment-text)
-- Final Terms and Refund Policy, version 2026-12-27-v1, with the support email only (Abhinand, 27 Dec 2026).
+- Final Terms and Refund Policy, version 2026-12-29-v1, with the support email only (Abhinand, 27 Dec 2026).
 - No phone number is shown on the Terms, the Refund policy or the receipt (Abhinand, 25 Dec 2026). The new business number will be added in one place later. No address.
 - xs-billing refuses an old app build that sends only `price` (no plan, no Terms tick) with "please refresh the app" (XS426).
 

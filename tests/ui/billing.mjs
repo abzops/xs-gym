@@ -56,7 +56,7 @@ const cases = [
     const enabled = await payBtn.isEnabled();
     await payBtn.click();
     await p.waitForTimeout(800);
-    return ok && !startedBeforeTick && outlined && enabled && sent?.action === 'start' && sent?.terms_version === '2026-12-27-v1';
+    return ok && !startedBeforeTick && outlined && enabled && sent?.action === 'start' && sent?.terms_version === '2026-12-29-v1';
   }],
   ['billing-growth', `${g}/billing`, 'growth', null, async (p) => {
     await p.getByText('Change or renew').waitFor();
