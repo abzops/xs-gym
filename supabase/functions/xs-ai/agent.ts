@@ -875,6 +875,36 @@ async function loadContext(req: AgentRequest, env: AgentEnv, f: typeof fetch, ex
   return { ctx: { gym: gyms[0], role, perms, today: gymToday(gyms[0].timezone, env.now?.() ?? new Date()), rest, rpc }, extra: extraResult };
 }
 
+// XS AI use is counted in the database per person and per gym, per hour and per day.
+// (Approving a card is not counted: the request that made the card was.)
+// Words are a first version until the final text from design.
+export function limitText(r: { scope?: unknown; period?: unknown; retry_at?: unknown }, lang: 'en' | 'ml', timeZone: string): string {
+  const at = typeof r.retry_at === 'string' ? new Date(r.retry_at) : null;
+  const time = at && !Number.isNaN(at.getTime())
+    ? new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZone }).format(at).replace(/\s?([ap])m$/i, (_, x: string) => ` ${x.toLowerCase()}m`)
+    : '';
+  const gym = r.scope === 'gym', day = r.period === 'day';
+  if (lang === 'ml') {
+    const who = gym ? 'ഈ ജിമ്മിന്റെ' : 'നിങ്ങളുടെ';
+    const when = day ? 'നാളെ' : time ? `${time}-ന്` : 'കുറച്ച് കഴിഞ്ഞ്';
+    return `${who} ${day ? 'ഇന്നത്തെ' : 'ഈ മണിക്കൂറിലെ'} XS AI പരിധി കഴിഞ്ഞു. ${when} വീണ്ടും ചോദിക്കാം. ആപ്പിലെ മറ്റെല്ലാം സാധാരണപോലെ ഉപയോഗിക്കാം.`;
+  }
+  const who = gym ? "This gym has reached its" : "You have reached your";
+  const when = day ? 'tomorrow' : time ? `at ${time}` : 'a little later';
+  return `${who} XS AI limit for ${day ? 'today' : 'this hour'}. You can ask again ${when}. Everything else in the app works as usual.`;
+}
+
+async function takeOne(ctx: Ctx, lang: 'en' | 'ml'): Promise<void> {
+  let r: Json | null;
+  try { r = (await ctx.rpc('xs_ai_take', { p_gym: ctx.gym.id })) as Json | null; }
+  catch (e) {
+    // A database without the counting function yet (function deployed first) lets the request through.
+    if (e instanceof ApiError && e.status === 404) return;
+    throw e;
+  }
+  if (r && r.ok === false) throw new ApiError(limitText(r, lang, ctx.gym.timezone), 429);
+}
+
 const toolByName = new Map(TOOLS.map((t) => [t.name, t]));
 
 /** Executes approved cards. Each is validated again; permission is enforced by
@@ -959,6 +989,7 @@ export async function runAgent(req: AgentRequest, env: AgentEnv): Promise<AgentR
 
   // Sign-in is verified first; transcription then runs alongside the gym lookups.
   const { ctx, extra } = await loadContext(req, env, f, audio ? () => env.transcribe!(audio, lang) : undefined);
+  await takeOne(ctx, lang);
   let heard: string | undefined;
   if (audio) {
     heard = String(extra ?? '').trim();

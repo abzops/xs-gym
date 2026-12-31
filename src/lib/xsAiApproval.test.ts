@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { nameSkeleton, runAgent, tidy, type AgentEnv } from '../../supabase/functions/xs-ai/agent';
+import { limitText, nameSkeleton, runAgent, tidy, type AgentEnv } from '../../supabase/functions/xs-ai/agent';
 
 // A fake Supabase + fake model. Every database write goes through /rpc/<name>,
 // so `rpcCalls` shows exactly what would have changed.
@@ -9,9 +9,10 @@ const RAHUL = { id: '33333333-3333-4333-8333-333333333331', full_name: 'Rahul Kr
 const RAHUL2 = { ...RAHUL, id: '33333333-3333-4333-8333-333333333332', full_name: 'Rahul Menon', member_no: 'XS-0002', due_paise: 0 };
 const OWNER = ['members.read', 'members.write', 'payments.read', 'payments.record', 'payments.reverse', 'reports.financial', 'reports.operational'];
 
-function harness(opts: { perms?: string[]; members?: unknown[]; model?: (body: { messages: { role: string; content: string }[] }) => unknown; signedIn?: boolean; plan?: unknown } = {}) {
+function harness(opts: { perms?: string[]; members?: unknown[]; model?: (body: { messages: { role: string; content: string }[] }) => unknown; signedIn?: boolean; plan?: unknown; take?: unknown } = {}) {
   const rpcCalls: { fn: string; args: Record<string, unknown> }[] = [];
   const modelCalls: unknown[] = [];
+  const takeCalls: unknown[] = [];
   const json = (v: unknown, status = 200) => new Response(JSON.stringify(v), { status, headers: { 'content-type': 'application/json' } });
   const fetcher = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
@@ -26,6 +27,7 @@ function harness(opts: { perms?: string[]; members?: unknown[]; model?: (body: {
       const args = JSON.parse(String(init?.body));
       // The plan check is a read; only commands count as changes.
       if (fn === 'gym_entitlements') return json(opts.plan ?? { features: { xs_ai: true } });
+      if (fn === 'xs_ai_take') { takeCalls.push(args); return json(opts.take ?? { ok: true }); }
       rpcCalls.push({ fn, args });
       if (fn === 'record_payment') return json({ id: '44444444-4444-4444-8444-444444444444', amount_paise: args.p_amount_paise, method: args.p_method });
       if (fn === 'dashboard_summary') return json({ financial: { collections_today: 250000, reversals_today: 0, cash_today: 100000, upi_today: 150000 } });
@@ -39,7 +41,7 @@ function harness(opts: { perms?: string[]; members?: unknown[]; model?: (body: {
   });
   const env: AgentEnv = { supabaseUrl: 'https://db.test', anonKey: 'anon', userToken: 'user-jwt', fetch: fetcher as typeof fetch,
     providers: [{ name: 'Fake', baseUrl: 'https://llm.test/v1', apiKey: 'k', model: 'fake' }], now: () => new Date('2026-11-14T10:00:00Z') };
-  return { env, rpcCalls, modelCalls, fetcher };
+  return { env, rpcCalls, modelCalls, fetcher, takeCalls };
 }
 const toolCall = (name: string, args: unknown, id = 'call_1') => ({ role: 'assistant', content: '', tool_calls: [{ id, type: 'function', function: { name, arguments: JSON.stringify(args) } }] });
 
@@ -172,5 +174,26 @@ describe('XS AI approval flow', () => {
     await expect(runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'who has dues?' }] }, h.env)).rejects.toMatchObject({ status: 402 });
     expect(h.modelCalls).toHaveLength(0);
     expect(h.rpcCalls).toHaveLength(0);
+  });
+
+  it('counts each question once in the database, and not the approval', async () => {
+    const h = harness({ model: () => toolCall('record_payment', { member: 'Rahul', amount: 1500, method: 'upi' }) });
+    const out = await runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'Rahul paid 1500 by UPI' }] }, h.env);
+    expect(h.takeCalls).toEqual([{ p_gym: GYM }]);
+    await runAgent({ gym_id: GYM, approve: out.pending!.map((p) => ({ id: p.id, tool: p.tool, args: p.args })) }, h.env);
+    expect(h.takeCalls).toHaveLength(1);
+  });
+
+  it('stops at a limit before the AI is asked, and says when to ask again', async () => {
+    const h = harness({ take: { ok: false, scope: 'person', period: 'hour', limit: 40, retry_at: '2026-11-14T11:00:00Z' } });
+    await expect(runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'who has dues?' }] }, h.env))
+      .rejects.toMatchObject({ status: 429, message: 'You have reached your XS AI limit for this hour. You can ask again at 4:30 pm. Everything else in the app works as usual.' });
+    expect(h.modelCalls).toHaveLength(0);
+    expect(h.rpcCalls).toHaveLength(0);
+  });
+
+  it('says the limit in the chosen language, for the gym and for the day', () => {
+    expect(limitText({ scope: 'gym', period: 'day', retry_at: '2026-11-14T18:30:00Z' }, 'en', 'Asia/Kolkata')).toBe('This gym has reached its XS AI limit for today. You can ask again tomorrow. Everything else in the app works as usual.');
+    expect(limitText({ scope: 'person', period: 'hour', retry_at: '2026-11-14T11:00:00Z' }, 'ml', 'Asia/Kolkata')).toBe('നിങ്ങളുടെ ഈ മണിക്കൂറിലെ XS AI പരിധി കഴിഞ്ഞു. 4:30 pm-ന് വീണ്ടും ചോദിക്കാം. ആപ്പിലെ മറ്റെല്ലാം സാധാരണപോലെ ഉപയോഗിക്കാം.');
   });
 });
