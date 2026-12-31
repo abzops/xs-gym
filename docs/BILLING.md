@@ -11,7 +11,7 @@ Everything below that needs a founder is listed in §11.
 | Tenancy | One `gyms` row per customer; `gym_staff` links users to gyms with a role (owner, manager, reception, trainer). Permissions come from `role_permissions`; every write goes through a `security definer` command that calls `private.require` (permission + subscription check). RLS on every table. |
 | Existing billing | Commit `459d7dc` (19 Nov, live): one price (`saas_prices`: ₹499/month, ₹4,990/year), Razorpay **payment links**, server-side confirmation (`xs-billing` `check`, `xs-billing-webhook`), `apply_saas_payment` adds months to `gym_subscriptions.paid_until`. No plans, entitlements, invoices or event ledger. 0 payments recorded. |
 | Subscription model | `gym_subscriptions(status trial/active/suspended, trial_ends_at, paid_until)`; `private.can_write` = trial not ended or `paid_until` in the future. Expired = read-only (D-06). |
-| Pilot gyms | XS Fitness Studio (demo, active to Nov 2027), CHAOS COMBAT and Super Gym (trials). **Under the current live rule, both trials become read-only on 9 Dec 2026.** |
+| Pilot gyms | XS Fitness Studio (demo, active to Nov 2027) and two pilot gyms on trial. **Under the rule live then, both trials became read-only on 9 Dec 2026.** |
 | Trial abuse | Only "one gym per account". A new email gets a new trial. |
 | Risks found | Test-mode Razorpay payments grant real access; webhook has no event-id dedupe/ledger; `saas_prices` editable only by SQL, no history; no invoices; Supabase free plan has no backups; SaaS money and member money already separate (good). |
 | Environments | Only production Supabase projects exist (free limit of 2 per owner reached), so the non-production database for this work is local PostgreSQL 16 with all real migrations (`tests/db`). |
@@ -242,7 +242,7 @@ Frontend: redeploy the previous `main` build.
 9. **Phone at sign-up** — make it required to strengthen the one-trial rule?
 10. **Expired gyms** — read-only (default) or billing-only.
 11. **Reminder delivery** — reminders are queued (`saas_notifications`) and shown in-app; email (Resend) / WhatsApp sending is not built.
-12. **Now, independent of this branch** — CHAOS COMBAT and Super Gym lock on 9 Dec under the live rule; extend them or deploy this first.
+12. **Now, independent of this branch** — the two pilot trials lock on 9 Dec under the live rule; extend them or deploy this first.
 
 ## Paid periods (24 Dec 2026, migration 20261224150000_paid_periods)
 

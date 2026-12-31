@@ -9,7 +9,7 @@
 
 do $$
 declare
-  v_email text := 'svsnkr496@gmail.com';   -- demo account that will own the gym
+  v_email text := 'demo-owner@example.com';   -- demo account that will own the gym: put its email here before running
   v_owner uuid;
   v_gym   uuid;
   g_month uuid; g_quarter uuid; g_year uuid; g_day uuid; g_15 uuid;

@@ -253,7 +253,7 @@ values (t.id('g_m1b'), 'subscription.expired', 'TRIALING', 'EXPIRED', 'tick', '2
 select t.plink('m1b', 'a', 'starter', 'monthly');
 update public.saas_payments set created_at = '2026-12-05 09:55+05:30' where link_id = 'plink_p_m1b_a';
 select t.ppay('m1b', 'a', '2026-12-05 10:00+05:30');
-select t.eq(to_char((t.per('m1b', 'a')).ends_at at time zone 'Asia/Kolkata', 'DD Mon HH24:MI'), '03 Jan 10:00', 'M1: CHAOS COMBAT case, paid 5th 10:00 after the job, ends 3rd next month 10:00');
+select t.eq(to_char((t.per('m1b', 'a')).ends_at at time zone 'Asia/Kolkata', 'DD Mon HH24:MI'), '03 Jan 10:00', 'M1: pilot gym case, paid 5th 10:00 after the job, ends 3rd next month 10:00');
 -- Cancelled trial, then the job, then paid.
 select t.gym('m1c');
 select t.as_user(t.id('u_m1c')); select public.cancel_subscription(t.id('g_m1c'), 'test'); reset role;

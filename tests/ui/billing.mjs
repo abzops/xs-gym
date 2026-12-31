@@ -102,8 +102,8 @@ const cases = [
   }],
   ['admin-customers', 'admin', 'trial', 'owner', async (p) => {
     await p.getByRole('button', { name: 'Customers' }).click();
-    await p.getByText('CHAOS COMBAT').waitFor();
-    await p.getByText('CHAOS COMBAT').click();
+    await p.getByText('Lion Fitness').waitFor();
+    await p.getByText('Lion Fitness').click();
     await p.getByRole('button', { name: 'Extend trial' }).waitFor();
     return true;
   }],

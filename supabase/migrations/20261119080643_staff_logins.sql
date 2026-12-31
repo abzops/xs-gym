@@ -43,7 +43,7 @@ begin
 end;
 $$;
 
--- Step 1: access + input checks, and a free username like "ravi.chaos".
+-- Step 1: access + input checks, and a free username like "ravi.lion".
 create function public.prepare_staff_login(p_gym uuid, p_name text, p_phone text, p_role text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare

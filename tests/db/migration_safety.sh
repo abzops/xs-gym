@@ -47,7 +47,7 @@ rollback_later() {
 "${PSQL[@]}" <<'SQL'
 insert into auth.users (id, email) values
   ('00000000-0000-0000-0000-000000000101', 'demo@pilot.test'),
-  ('00000000-0000-0000-0000-000000000102', 'chaos@pilot.test'),
+  ('00000000-0000-0000-0000-000000000102', 'lion@pilot.test'),
   ('00000000-0000-0000-0000-000000000103', 'paid@pilot.test'),
   ('00000000-0000-0000-0000-000000000104', 'ended@pilot.test');
 create temp table ids (k text primary key, v uuid);

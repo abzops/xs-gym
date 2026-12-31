@@ -9,7 +9,7 @@
 
 do $$
 declare
-  v_email    text := 'svsnkr496@gmail.com';   -- the account to reset
+  v_email    text := 'demo-owner@example.com';   -- the account to reset: put the demo account's email here before running
   v_password text := 'CHANGE-ME-BEFORE-RUNNING';  -- the new password (min 8 chars)
   v_id       uuid;
 begin

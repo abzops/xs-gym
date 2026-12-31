@@ -103,7 +103,7 @@ Versions follow semantic versioning from the first app release.
 ### Added — Staff logins made by the owner (19 Nov 2026)
 
 - Settings → Staff → Add staff: the owner enters name, WhatsApp number and access
-  (Reception, Trainer or Manager). XS Gym makes a username (e.g. `ravi.chaos`) and a
+  (Reception, Trainer or Manager). XS Gym makes a username (e.g. `ravi.lion`) and a
   password, shown once, with a ready WhatsApp message in English or Malayalam
   (one tap to send; it includes a sign-in link with the username filled in).
 - Staff sign in with their username — no email or sign-up needed. The owner can edit

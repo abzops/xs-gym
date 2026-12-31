@@ -33,17 +33,17 @@ const post = (body, token = 'owner-jwt') => handler(new Request('https://x.inval
   method: 'POST', headers: { origin: 'https://gym.xelorsoft.com', 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
   body: JSON.stringify(body),
 }));
-const prepared = { username: 'ravi.chaos', email: 'ravi.chaos@staff.xelorsoft.com', name: 'Ravi', phone: '+919876522222', role: 'reception' };
+const prepared = { username: 'ravi.lion', email: 'ravi.lion@staff.xelorsoft.com', name: 'Ravi', phone: '+919876522222', role: 'reception' };
 
 // --- happy path
 calls = []; script = {
   'rpc/prepare_staff_login': () => reply(200, prepared),
   'admin/users': (c) => c.method === 'POST' ? reply(200, { id: USER }) : reply(500, {}),
-  'rpc/attach_staff_login': () => reply(200, { id: STAFF, username: 'ravi.chaos' }),
+  'rpc/attach_staff_login': () => reply(200, { id: STAFF, username: 'ravi.lion' }),
 };
 let res = await post({ action: 'create', gym_id: GYM, name: 'Ravi', phone: '98765 22222', role: 'reception' });
 let body = await res.json();
-check('create returns username and password', res.status === 200 && body.username === 'ravi.chaos' && /^[A-Za-z2-9]{4}-[A-Za-z2-9]{4}$/.test(body.password));
+check('create returns username and password', res.status === 200 && body.username === 'ravi.lion' && /^[A-Za-z2-9]{4}-[A-Za-z2-9]{4}$/.test(body.password));
 check('response is never cached', res.headers.get('cache-control') === 'no-store');
 check('permission check runs first, as the owner', calls[0].url.endsWith('/rest/v1/rpc/prepare_staff_login') && calls[0].headers.authorization === 'Bearer owner-jwt' && calls[0].headers.apikey === 'anon');
 const create = calls.find((c) => c.url.endsWith('/auth/v1/admin/users'));
@@ -80,16 +80,16 @@ check('GET refused; foreign origin not echoed', res.status === 405 && res.header
 
 // --- reset
 calls = []; script = {
-  'rpc/prepare_staff_password_reset': () => reply(200, { user_id: USER, username: 'ravi.chaos', name: 'Ravi', phone: '+919876522222', role: 'reception' }),
+  'rpc/prepare_staff_password_reset': () => reply(200, { user_id: USER, username: 'ravi.lion', name: 'Ravi', phone: '+919876522222', role: 'reception' }),
   'admin/users': (c) => c.method === 'PUT' ? reply(200, { id: USER }) : reply(500, {}),
 };
 res = await post({ action: 'reset', gym_id: GYM, staff_id: STAFF });
 body = await res.json();
-check('reset checks as owner, then sets a new password', res.status === 200 && calls[0].headers.authorization === 'Bearer owner-jwt' && calls[1].method === 'PUT' && calls[1].body.password === body.password && body.username === 'ravi.chaos');
+check('reset checks as owner, then sets a new password', res.status === 200 && calls[0].headers.authorization === 'Bearer owner-jwt' && calls[1].method === 'PUT' && calls[1].body.password === body.password && body.username === 'ravi.lion');
 
 // --- remove
 calls = []; script = {
-  'rpc/remove_staff': () => reply(200, { user_id: USER, username: 'ravi.chaos' }),
+  'rpc/remove_staff': () => reply(200, { user_id: USER, username: 'ravi.lion' }),
   'admin/users': (c) => c.method === 'DELETE' ? reply(200, {}) : reply(500, {}),
 };
 res = await post({ action: 'remove', gym_id: GYM, staff_id: STAFF });
@@ -103,7 +103,7 @@ check('reception cannot remove; nothing deleted', res.status === 403 && !calls.s
 
 // --- passwords are varied and readable
 script = {
-  'rpc/prepare_staff_password_reset': () => reply(200, { user_id: USER, username: 'ravi.chaos', name: 'Ravi', phone: '+919876522222', role: 'reception' }),
+  'rpc/prepare_staff_password_reset': () => reply(200, { user_id: USER, username: 'ravi.lion', name: 'Ravi', phone: '+919876522222', role: 'reception' }),
   'admin/users': (c) => c.method === 'PUT' ? reply(200, { id: USER }) : reply(500, {}),
 };
 const many = new Set();
