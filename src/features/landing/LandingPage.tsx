@@ -284,8 +284,8 @@ export function LandingPage() {
       <section id="desk" className="lp-section">
         <div className="lp-wrap">
           <Reveal className="lp-head">
-            <h2>Check someone in before they reach the counter.</h2>
-            <p>The busiest moment of the day takes three steps.</p>
+            <h2>Find a member, renew the plan, take the fee.</h2>
+            <p>The most common job at the desk takes three steps.</p>
           </Reveal>
           <ol className="steps">
             {STEPS.map((s, i) => (

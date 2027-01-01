@@ -31,13 +31,19 @@ export type PublicPlan = {
   id: 'starter' | 'growth' | 'pro' | string; name: string; tagline: string | null; rank: number; version: number; provisional: boolean;
   monthly_paise: number | null; annual_paise: number | null; trial_days: number; features: Features;
   member_limit: number | null; staff_limit: number | null; branch_limit: number; addons: string[];
+  /** false: shown, but can't be bought now (Starter only, 1 Jan 2027). Missing (older server): can be bought. */
+  can_buy?: boolean;
 };
+/** Can this plan be bought now? */
+export const canBuy = (p: Pick<PublicPlan, 'can_buy'>) => p.can_buy !== false;
 export type Feature = { key: string; label: string; description: string | null; gated: boolean; available: boolean; sort: number };
 export type Pricing = {
   plans: PublicPlan[]; features: Feature[];
   addons: Array<{ code: string; label: string; description: string | null; monthly_price_paise: number | null; status: string }>;
   terms: { trial_days: number; gst_status: 'unconfirmed' | 'registered' | 'not_registered'; prices_include_gst: boolean; gst_rate_bp: number;
-    payment_terms: string; support_email: string; grace_days: number };
+    payment_terms: string; support_email: string; grace_days: number;
+    /** "Write to us" for gyms bigger than the plans on sale (one setting). */
+    more_contact?: string };
 };
 
 export type SaasPayment = {

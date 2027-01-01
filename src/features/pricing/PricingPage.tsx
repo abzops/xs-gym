@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { Loading, Logo, Notice } from '../../components/ui';
-import { loadPricing, type Cycle } from '../../lib/billingApi';
+import { canBuy, loadPricing, type Cycle } from '../../lib/billingApi';
 import { errorMessage } from '../../lib/errors';
 import '../landing/landing.css';
 import '../billing/billing.css';
@@ -47,7 +47,7 @@ export function PricingPage() {
               )}
               <CycleSwitch cycle={cycle} onChange={setCycle} pricing={pricing.data} />
               <PlanCards pricing={pricing.data} cycle={cycle} action={(p) => (
-                <Link className={`btn block ${p.id === 'growth' ? 'primary' : ''}`} to={`/login?mode=signup&plan=${p.id}`}>
+                <Link className={`btn block ${p.id === pricing.data.plans.find(canBuy)?.id ? 'primary' : ''}`} to={`/login?mode=signup&plan=${p.id}`}>
                   Start {trialDays}-day free trial
                 </Link>
               )} />
@@ -62,11 +62,19 @@ export function PricingPage() {
                 <h2>Billing, renewals and your data</h2>
                 <dl className="pr-faq">
                   <dt>What happens after the free trial?</dt>
-                  <dd>Choose a plan and pay for a month or a year. After it ends the app works as usual for {pricing.data.terms.grace_days} more {pricing.data.terms.grace_days === 1 ? 'day' : 'days'} so you can pay. After that the gym is view only: you can still see and export everything, and it unlocks the moment you pay.</dd>
+                  <dd>{(() => {
+                    const buy = pricing.data.plans.filter(canBuy);
+                    const only = buy.length === 1 ? buy[0] : null;
+                    const lost = only ? pricing.data.features.filter((f) => f.gated && f.available && f.key !== 'priority_support'
+                      && only.features[f.key as keyof typeof only.features] === false).map((f) => f.label) : [];
+                    return only && lost.length ? `The trial has every feature; ${lost.join(', ')} are not in ${only.name}, the plan you can buy now. ` : '';
+                  })()}Choose a plan and pay for a month or a year. After it ends the app works as usual for {pricing.data.terms.grace_days} more {pricing.data.terms.grace_days === 1 ? 'day' : 'days'} so you can pay. After that the gym is view only: you can still see and export everything, and it unlocks the moment you pay.</dd>
                   <dt>Will I be charged automatically?</dt>
                   <dd>No. Each payment buys one period. We remind you before it ends, and you pay for the next one when you choose.</dd>
                   <dt>Can I change plans?</dt>
-                  <dd>Yes. Upgrading starts at once and the unused days of your current period are credited. Moving to a smaller plan starts when your paid period ends.</dd>
+                  <dd>{pricing.data.plans.filter(canBuy).length > 1
+                    ? 'Yes. Upgrading starts at once and the unused days of your current period are credited. Moving to a smaller plan starts when your paid period ends.'
+                    : <>Only {pricing.data.plans.filter(canBuy).map((p) => p.name).join(', ') || 'Starter'} can be bought at the moment; the other plans are shown for later. You can switch between monthly and yearly. If your gym needs more members or staff logins, write to <a href={`mailto:${pricing.data.terms.more_contact ?? pricing.data.terms.support_email}`}>{pricing.data.terms.more_contact ?? pricing.data.terms.support_email}</a>.</>}</dd>
                   <dt>Hidden charges or add-ons?</dt>
                   <dd>None. There are no setup fees. {pricing.data.addons.length > 0
                     ? `Planned add-ons (${pricing.data.addons.map((a) => a.label).join(', ')}) are not on sale yet; their price will be shown before anyone can buy them.`

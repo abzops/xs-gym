@@ -38,7 +38,8 @@ type Tab = 'overview' | 'daily' | 'dues' | 'expiring';
 export function AnalyticsPage() {
   const { has } = useGym();
   const charts = has('analytics');
-  const [tab, setTab] = useState<Tab>(charts ? 'overview' : 'daily');
+  // Without the charts in the plan (Starter) the page opens on Dues, which every plan has.
+  const [tab, setTab] = useState<Tab>(charts ? 'overview' : 'dues');
   return (
     <div className="stack lg">
       <div className="page-head"><h1>Analytics</h1></div>

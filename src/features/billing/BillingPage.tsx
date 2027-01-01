@@ -11,7 +11,7 @@ import { Field, Loading, Notice, Sheet, useToast } from '../../components/ui';
 import {
   cancelPlanChange, cancelSubscription, checkSubscriptionPayment, isComplimentary, loadBillingProfile, loadInvoices, loadPricing,
   loadSubscriptionPayments, quoteCheckout, resumeSubscription, saveBillingProfile, startCheckout,
-  STATE_TONE, type BillingProfile, type Cycle, type PublicPlan, type SaasPayment,
+  STATE_TONE, canBuy, NOT_OFFERED_YET, type BillingProfile, type Cycle, type Entitlements, type Pricing, type PublicPlan, type SaasPayment,
 } from '../../lib/billingApi';
 import { csvAmount, downloadCSV } from '../../lib/csv';
 import { errorMessage } from '../../lib/errors';
@@ -100,11 +100,15 @@ export function BillingPage() {
     const price = cycle === 'monthly' ? p.monthly_paise : p.annual_paise;
     if (!owner) return null;
     if (!price) return <button className="btn block" disabled>{sw.notSoldBtn(cycle !== 'monthly')}</button>;
+    // A gym bigger than this plan: no pay button, one kind line with the one contact setting.
+    if (!fitsPlan(p, ent)) return <p className="plan-fit" data-testid="bigger-gym">{sw.biggerGym(
+      p.member_limit === null ? '∞' : p.member_limit.toLocaleString('en-IN'), p.staff_limit ?? 0,
+      pricing.data?.terms.more_contact ?? pricing.data?.terms.support_email ?? 'support@xelorsoft.com')}</p>;
     // Every plan can be paid now (QA 8, 9, small 2): a smaller plan or cycle is added after the paid time.
     let label = w.choose(p.name, formatINR(price));
     if (paidPeriod && ent.plan_id === p.id && ent.billing_cycle === cycle) label = w.payNext(formatINR(price));
     else if (paidPeriod && ent.effective_state === 'ACTIVE' && (rankOf(p.id) > rankOf(ent.plan_id) || (p.id === ent.plan_id && cycle === 'annual' && ent.billing_cycle === 'monthly'))) label = w.upgradeTo(p.name, formatINR(price));
-    return <button className={`btn block plan-go ${p.id === 'growth' ? 'primary' : ''}`} onClick={() => setChoice(p)}>{label}</button>;
+    return <button className={`btn block plan-go ${p.id === pricing.data?.plans.find(canBuy)?.id ? 'primary' : ''}`} onClick={() => setChoice(p)}>{label}</button>;
   };
 
   // While a plan-end notice is active the plans come straight after the card (fix 5).
@@ -121,6 +125,11 @@ export function BillingPage() {
             <>
               <CycleSwitch cycle={cycle} onChange={setCycle} pricing={pricing.data} lang={lang} />
               <PlanCards pricing={pricing.data} cycle={cycle} current={currentPlan && paidPeriod ? ent.plan_id : null} action={actionFor} compact={!!notice} lang={lang} />
+              {(ent.state === 'TRIALING' || notice?.kind === 'trial') && (() => {
+                const starter = pricing.data.plans.find(canBuy);
+                const lost = starter ? lostFeatures(starter, ent, pricing.data, sw) : [];
+                return lost.length > 0 && <Notice><span data-testid="trial-only">{sw.trialOnly(lost)}</span></Notice>;
+              })()}
               <p className="terms">{taxLine(pricing.data.terms, lang)} {sw.noRenewLong}</p>
             </>
           )}
@@ -265,7 +274,8 @@ export function BillingPage() {
 
       {!owner && <p className="terms">{sw.ownerOnly}</p>}
 
-      {choice && <CheckoutSheet lang={lang} plan={choice} cycle={cycle} onClose={() => setChoice(null)} />}
+      {choice && <CheckoutSheet lang={lang} plan={choice} cycle={cycle} onClose={() => setChoice(null)}
+        lost={pricing.data ? lostFeatures(choice, ent, pricing.data, sw) : []} />}
       {cancelling && <CancelSheet sw={sw} extraDays={ent.extra_days ?? 2} onClose={() => setCancelling(false)} onDone={async () => { setCancelling(false); await refresh(); toast(sw.toastCancelled); }} />}
     </div>
   );
@@ -301,7 +311,19 @@ function ReturnState({ w, lang, pending, error, result, amount, email, onCheck }
   return <div data-testid="return-state"><Notice tone="warn">{w.cancelled}</Notice></div>;
 }
 
-function CheckoutSheet({ lang, plan, cycle, onClose }: { lang: Lang; plan: PublicPlan; cycle: Cycle; onClose: () => void }) {
+/** Does the gym's present use fit this plan's limits? */
+function fitsPlan(p: PublicPlan, ent: Entitlements) {
+  return (p.member_limit === null || ent.usage.members <= p.member_limit) && (p.staff_limit === null || ent.usage.staff <= p.staff_limit);
+}
+/** Features the gym has now (a trial has everything) that this plan doesn't have, by their shown names. */
+function lostFeatures(p: PublicPlan, ent: Entitlements, pricing: Pricing, sw: SubWords): string[] {
+  return pricing.features
+    .filter((f) => f.gated && f.available && !NOT_OFFERED_YET.has(f.key) && f.key !== 'priority_support')
+    .filter((f) => ent.features[f.key as keyof Entitlements['features']] !== false && p.features[f.key as keyof PublicPlan['features']] === false)
+    .map((f) => sw.feature(f.key, f.label) ?? f.label);
+}
+
+function CheckoutSheet({ lang, plan, cycle, onClose, lost }: { lang: Lang; plan: PublicPlan; cycle: Cycle; onClose: () => void; lost: string[] }) {
   const { gym } = useGym();
   const w = billingWords(lang);
   const quote = useQuery({ queryKey: ['saas-quote', gym.id, plan.id, cycle], queryFn: () => quoteCheckout(gym.id, plan.id, cycle), retry: false });
@@ -339,6 +361,7 @@ function CheckoutSheet({ lang, plan, cycle, onClose }: { lang: Lang; plan: Publi
       {quote.isPending ? <Loading rows={3} /> : quote.error ? <Notice tone="bad">{errorMessage(quote.error)}</Notice> : q && (
         <div className="stack pay-sheet" lang={lang}>
           {q.provisional && <Notice tone="warn">{subWords(lang).provisionalQuote}</Notice>}
+          {lost.length > 0 && <Notice><span data-testid="trial-only">{subWords(lang).trialOnly(lost)}</span></Notice>}
           {(q.credit_paise > 0 || q.amount_paise !== q.list_price_paise) && (
             <div className="quote">
               <div className="line"><span>{plan.name}, {w.month(q.months)}</span><span className="amt">{formatINR(q.list_price_paise)}</span></div>

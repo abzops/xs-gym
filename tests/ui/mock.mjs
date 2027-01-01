@@ -37,7 +37,7 @@ export const pricing = {
     ['priority_support', 'Priority WhatsApp support', false, true], ['multi_branch', 'Several branches under one account', false, false], ['auto_whatsapp', 'Automatic WhatsApp reminders', false, false],
   ].map(([key, label, gated, available], i) => ({ key, label, description: null, gated, available, sort: i + 1 })),
   addons: [{ code: 'extra_branch', label: 'Extra branch', description: null, monthly_price_paise: null, status: 'planned' }],
-  terms: { trial_days: 30, gst_status: 'unconfirmed', prices_include_gst: true, gst_rate_bp: 1800, support_email: 'support@xelorsoft.com', grace_days: 3,
+  terms: { trial_days: 30, gst_status: 'unconfirmed', prices_include_gst: true, gst_rate_bp: 1800, support_email: 'support@xelorsoft.com', more_contact: 'write-to-us@example.com', grace_days: 3,
     payment_terms: 'Plans are prepaid for one month or one year. Nothing renews or is charged automatically.' },
 };
 const ent = (over = {}) => ({ state: 'TRIALING', effective_state: 'TRIALING', access: 'full', can_write: true, plan_id: 'pro', plan_name: 'Pro', plan_version_id: 'v', plan_version: 1,
@@ -56,7 +56,8 @@ export const ENTITLEMENTS = {
     current_period_start: '2026-10-03T00:00:00Z', current_period_end: '2026-11-03T00:00:00Z', grace_ends_at: '2026-11-13T00:00:00Z' }),
   pilot: ent({ state: 'ACTIVE', effective_state: 'ACTIVE', plan_id: 'pilot', plan_name: 'Pilot', provisional: false, complimentary_until: 'infinity', is_pilot: true, limits: { members: null, staff: null, branches: 1 } }),
 };
-export const state = { entitlements: ENTITLEMENTS.trial, admin: null, staff: false, refuse: null, check: null };
+// starterOnly: the server's marks since 1 Jan 2027 (only Starter can be bought). Older tests run with every plan open.
+export const state = { entitlements: ENTITLEMENTS.trial, admin: null, staff: false, refuse: null, check: null, starterOnly: false };
 // Reception login: no Subscription, staff or money reports.
 const STAFF_HIDDEN = new Set(['billing.manage', 'staff.manage', 'staff.read', 'gym.settings', 'audit.read', 'reports.financial']);
 // doc_type tax_invoice on purpose: the app must still show a plain payment receipt (not GST registered).
@@ -75,7 +76,8 @@ const metrics = { mrr_paise: 99900, arr_paise: 1198800, paying_customers: 1, arp
   definitions: { mrr: 'Monthly value of live-paid subscriptions.', arr: 'MRR × 12.', gross_margin: '(MRR − COGS) ÷ MRR.', break_even: 'Fixed costs ÷ (ARPU − variable cost).' } };
 function billingBody(p, u) {
   if (p.includes('/rpc/gym_entitlements')) return state.entitlements;
-  if (p.includes('/rpc/public_pricing')) return pricing;
+  if (p.includes('/rpc/public_pricing')) return state.starterOnly
+    ? { ...pricing, plans: pricing.plans.map((pl) => ({ ...pl, can_buy: pl.id === 'starter' })) } : pricing;
   if (p.includes('/rpc/prepare_saas_checkout') && state.quote) return state.quote;
   // Back from Razorpay: what the billing function's "check" answers (state.check), and the paid row.
   if (p.endsWith('/functions/v1/xs-billing') && state.check) return state.check;

@@ -5,7 +5,7 @@ import { Check, Minus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Segmented } from '../../components/ui';
 import { formatINR } from '../../lib/money';
-import { NOT_OFFERED_YET, yearlySaving, type Cycle, type Feature, type Pricing, type PublicPlan } from '../../lib/billingApi';
+import { NOT_OFFERED_YET, canBuy, yearlySaving, type Cycle, type Feature, type Pricing, type PublicPlan } from '../../lib/billingApi';
 import type { Lang } from '../../lib/lang';
 import { subWords } from './subscriptionWords';
 
@@ -55,18 +55,24 @@ export function PlanCards({ pricing, cycle, current, featured = 'growth', action
   compact?: boolean;
 }) {
   const w = subWords(lang);
+  // A plan that can't be bought now stays visible, grey, with no button (Starter only, 1 Jan 2027).
+  // The gym's own paid plan can still be renewed. "Recommended" goes to a plan that can be bought.
+  const open = (p: PublicPlan) => canBuy(p) || current === p.id;
+  const feat = (pricing.plans.find((p) => p.id === featured && open(p)) ?? pricing.plans.find(open))?.id;
   return (
     <div className={`plan-grid${compact ? ' compact' : ''}`}>
       {pricing.plans.map((p) => {
+        const na = !open(p);
         const price = cycle === 'monthly' ? p.monthly_paise : p.annual_paise;
         const perMonth = cycle === 'annual' && p.annual_paise ? Math.round(p.annual_paise / 1200) * 100 : null;
         const save = cycle === 'annual' ? yearlySaving(p) : 0;
         return (
-          <article key={p.id} className={`plan-card ${p.id === featured ? 'featured' : ''} ${current === p.id ? 'current' : ''}`} aria-label={w.planLabel(p.name)}>
+          <article key={p.id} className={`plan-card ${p.id === feat ? 'featured' : ''} ${current === p.id ? 'current' : ''}${na ? ' unavailable' : ''}`}
+            aria-label={na ? w.notAvailableLabel(p.name) : w.planLabel(p.name)} data-can-buy={na ? 'no' : 'yes'}>
             <div className="plan-top">
               <h3>{p.name}</h3>
               {current === p.id ? <span className="badge ok">{w.yourPlan}</span>
-                : p.id === featured ? <span className="badge neutral">{w.recommended}</span> : null}
+                : p.id === feat ? <span className="badge neutral">{w.recommended}</span> : null}
             </div>
             {w.tagline(p.id, p.tagline) && <p className="tagline">{w.tagline(p.id, p.tagline)}</p>}
             <div className="plan-price" aria-live="polite">
@@ -88,7 +94,7 @@ export function PlanCards({ pricing, cycle, current, featured = 'growth', action
               ))}
             </ul>
             <div className="grow" />
-            <div className="plan-action">{action(p)}</div>
+            <div className="plan-action">{na ? <p className="plan-na">{w.notAvailableNow}</p> : action(p)}</div>
           </article>
         );
       })}

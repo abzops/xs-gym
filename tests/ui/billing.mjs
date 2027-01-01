@@ -67,6 +67,9 @@ const cases = [
       && (await p.getByRole('button', { name: /period end/ }).count()) === 0;
   }],
   ['analytics-starter', `${g}/analytics`, 'starter', null, async (p) => {
+    // Without charts in the plan the page opens on Dues (1 Jan 2027), which every plan has.
+    await p.getByRole('button', { name: 'Dues', pressed: true }).waitFor();
+    await p.getByRole('button', { name: 'Daily' }).click();
     await p.getByText('Net collected').first().waitFor();        // Daily report stays on every plan
     await p.getByRole('button', { name: 'Overview' }).click();
     await p.getByText('See how your gym is doing').waitFor();

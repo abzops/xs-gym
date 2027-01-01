@@ -6,6 +6,12 @@
 import type { Lang } from '../../lib/lang';
 
 const en = {
+  // Starter only for now (1 Jan 2027). First version of the words, until UI/UX gives the final text.
+  notAvailableNow: 'Not available now',
+  notAvailableLabel: (plan: string) => `${plan}: not available now`,
+  biggerGym: (members: string, staff: number, contact: string) =>
+    `Your gym has more than Starter covers (${members} active members and ${staff} staff logins). Please write to us at ${contact} and we will help you.`,
+  trialOnly: (names: string[]) => `${names.join(', ')}: these were in your free trial and are not in Starter.`,
   // plan cards
   billingPeriod: 'Billing period', monthlyTab: 'Monthly', yearlyTab: 'Yearly',
   yearlySave: (pct: number) => `Yearly · save ${pct}%`,
@@ -108,6 +114,11 @@ const ML_TAGLINES: Record<string, string> = {
 const mlNotice = (trial: boolean) => (trial ? 'ഫ്രീ ട്രയൽ' : 'പ്ലാൻ');
 
 const ml: SubWords = {
+  notAvailableNow: 'ഇപ്പോൾ ലഭ്യമല്ല',
+  notAvailableLabel: (plan) => `${plan}: ഇപ്പോൾ ലഭ്യമല്ല`,
+  biggerGym: (members, staff, contact) =>
+    `നിങ്ങളുടെ ജിമ്മിന് Starter-ൽ ഉള്ളതിനേക്കാൾ കൂടുതൽ വേണം (${members} സജീവ അംഗങ്ങൾ, ${staff} സ്റ്റാഫ് ലോഗിൻ). ${contact}-ലേക്ക് എഴുതൂ, ഞങ്ങൾ സഹായിക്കാം.`,
+  trialOnly: (names) => `${names.join(', ')}: ഇവ ഫ്രീ ട്രയലിൽ ഉണ്ടായിരുന്നു, Starter-ൽ ഇല്ല.`,
   billingPeriod: 'കാലയളവ്', monthlyTab: 'മാസം', yearlyTab: 'വർഷം',
   yearlySave: (pct) => `വർഷം · ${pct}% ലാഭം`,
   perMonth: '/ മാസം', perYear: '/ വർഷം', notSold: 'ഇങ്ങനെ ലഭ്യമല്ല',
