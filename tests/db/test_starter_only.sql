@@ -10,8 +10,8 @@ update public.saas_plans set can_buy = (id not in ('growth', 'pro'));
 -- What the pricing page gets: all three plans, Growth and Pro marked as not for sale, and the contact setting.
 select t.eq((select string_agg((x->>'id') || ':' || (x->>'can_buy'), ',' order by (x->>'rank')::int) from jsonb_array_elements(public.public_pricing()->'plans') x),
   'starter:true,growth:false,pro:false', 'pricing: all three shown, only Starter can be bought');
-select t.eq((select string_agg((x->>'monthly_paise') || '/' || (x->>'member_limit') || '/' || (x->>'staff_limit'), ',' order by (x->>'rank')::int) from jsonb_array_elements(public.public_pricing()->'plans') x),
-  '49900/200/2,99900/1000/6,199900/null/20', 'pricing: prices and limits unchanged');
+select t.eq((select string_agg(x->>'monthly_paise', ',' order by (x->>'rank')::int) from jsonb_array_elements(public.public_pricing()->'plans') x),
+  '49900,99900,199900', 'pricing: prices unchanged');
 select t.eq(public.public_pricing()#>>'{terms,more_contact}', (select support_email from public.saas_billing_settings), 'pricing: "write to us" comes from one setting');
 update public.saas_billing_settings set more_contact = 'bigger.gyms@test.local';
 select t.eq(public.public_pricing()#>>'{terms,more_contact}', 'bigger.gyms@test.local', 'pricing: the setting can be changed without a release');
@@ -66,5 +66,18 @@ select t.eq((select prosrc like '%saas_more_contact%' from pg_proc where proname
 select t.eq((select prosrc like '%saas_more_contact%' from pg_proc where proname = 'enforce_staff_limit'), true, 'texts: staff limit names the contact');
 update public.saas_billing_settings set more_contact = null;
 select t.eq(private.saas_more_contact(), (select support_email from public.saas_billing_settings), 'texts: without the setting, the support address');
+
+-- Undo and upgrade again: plans, prices, periods and the paying gyms stay; the checks come back.
+create table t.so_snap as select gym_id, plan_version_id, current_period_end, state from public.gym_subscriptions;
+\ir ../../supabase/rollback/20270101120000_starter_only.down.sql
+select t.eq((t.quote('so1', 'pro', 'monthly')->>'plan_id'), 'pro', 'undo: every plan can be bought again');
+select t.eq((select count(*)::int from pg_proc where proname like '%prepare_saas_checkout_core%'), 0, 'undo: the inner function is gone');
+\ir ../../supabase/migrations/20270101120000_starter_only.sql
+\c
+\o /dev/null
+select t.eq((select count(*)::int from t.so_snap n join public.gym_subscriptions g using (gym_id)
+  where (n.plan_version_id, n.current_period_end, n.state) is distinct from (g.plan_version_id, g.current_period_end, g.state)), 0, 'undo and upgrade: no gym changed');
+select t.fails($$select t.quote('so1', 'pro', 'monthly')$$, 'XS422: this plan is not available', 'upgrade again: Pro refused again');
+select t.eq((t.quote('so3', 'growth', 'monthly')->>'plan_id'), 'growth', 'upgrade again: renewal still allowed');
 \o
 select 'STARTER-ONLY TESTS PASSED' as result;

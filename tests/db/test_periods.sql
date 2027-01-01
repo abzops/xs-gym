@@ -477,12 +477,16 @@ create table t.snap as
     from public.gym_subscriptions g where exists (select 1 from public.saas_periods x where x.gym_id = g.gym_id);
 drop function t.per(text, text);
 reset role;
+-- Later migrations that replace functions of this one are undone first, newest first, and put back after.
+\ir ../../supabase/rollback/20270101120000_starter_only.down.sql
 \ir ../../supabase/rollback/20261224150000_paid_periods.down.sql
 select t.eq((select count(*)::int from t.snap n join public.gym_subscriptions g using (gym_id)
               where n.paid_end is not null and g.current_period_end is distinct from n.paid_end), 0, 'undo after months of use: the old code sees the same paid end');
 select t.eq((select count(*)::int from t.snap n join public.gym_subscriptions g using (gym_id)
               where private.saas_version_id_at(g, now()) is distinct from n.plan_now), 0, 'undo after months of use: the old code shows the same plan now');
 \ir ../../supabase/migrations/20261224150000_paid_periods.sql
+\ir ../../supabase/migrations/20270101120000_starter_only.sql
+update public.saas_plans set can_buy = true;   -- the rest of this file buys every plan, as before Starter only
 -- A fresh connection: functions compiled before see the list's new table.
 \c
 set time zone 'UTC';

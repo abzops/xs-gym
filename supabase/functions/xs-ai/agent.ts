@@ -868,7 +868,7 @@ async function loadContext(req: AgentRequest, env: AgentEnv, f: typeof fetch, ex
   ]);
   if (!gyms[0] || !staff[0] || staff[0].status !== 'active') throw new ApiError('you are not staff in this gym', 403);
   if ((plan?.features as Json | undefined)?.xs_ai === false) {
-    throw new ApiError('XS AI is part of the Growth and Pro plans. The gym owner can upgrade in Settings → Subscription.', 402);
+    throw new ApiError('XS AI is not in your plan, and no plan with it can be bought at the moment.', 402);
   }
   const role = String(staff[0].role);
   const perms = new Set(((await rest(`role_permissions?select=permission&role=eq.${role}`)) as Json[]).map((p) => String(p.permission)));
