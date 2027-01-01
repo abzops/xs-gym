@@ -1,5 +1,6 @@
--- Undo 20261231090000_hardening: no XS AI counting, staff by email as before, billing table grants as before (as on 31 Dec).
+-- Undo 20261231090000_hardening: no XS AI counting, staff by email as before, billing and platform admin table grants as before (as on 31 Dec).
 drop function if exists public.xs_ai_take(uuid);
+drop function if exists private.xs_ai_take_at(uuid, timestamptz);
 drop table if exists private.xs_ai_use;
 drop table if exists private.xs_ai_limits;
 drop function if exists private.close_billing_writes();
@@ -43,7 +44,7 @@ declare t text;
 begin
   foreach t in array array['saas_addons','saas_admin_audit','saas_billing_profiles','saas_billing_settings','saas_cost_model','saas_disputes',
     'saas_features','saas_gateway_events','saas_invoice_counters','saas_invoices','saas_notifications','saas_payment_attempts','saas_payments',
-    'saas_plan_versions','saas_plans','saas_prices','saas_refunds','saas_subscription_events','saas_trial_registry'] loop
+    'saas_plan_versions','saas_plans','saas_prices','saas_refunds','saas_subscription_events','saas_trial_registry','platform_admins'] loop
     if to_regclass('public.' || t) is not null then
       execute format('grant insert, update, delete, truncate on public.%I to anon, authenticated', t);
     end if;

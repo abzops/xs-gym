@@ -841,7 +841,7 @@ export async function requestLlmWithFailover(
 }
 
 // ---------- main ----------
-async function loadContext(req: AgentRequest, env: AgentEnv, f: typeof fetch, extra?: () => Promise<unknown>): Promise<{ ctx: Ctx; extra: unknown }> {
+async function loadContext(req: AgentRequest, env: AgentEnv, f: typeof fetch): Promise<{ ctx: Ctx }> {
   const headers = { apikey: env.anonKey, authorization: `Bearer ${env.userToken}`, 'content-type': 'application/json' };
   const rest = async (path: string, init?: RequestInit): Promise<unknown> => {
     const r = await f(`${env.supabaseUrl}/rest/v1/${path}`, { ...init, headers: { ...headers, ...(init?.headers ?? {}) } });
@@ -858,13 +858,12 @@ async function loadContext(req: AgentRequest, env: AgentEnv, f: typeof fetch, ex
   const user = (await auth.json().catch(() => null)) as Json | null;
   const userId = typeof user?.id === 'string' ? user.id : '';
   if (!isUuid(userId)) throw new ApiError('not signed in', 401);
-  const [gyms, staff, plan, extraResult] = await Promise.all([
+  const [gyms, staff, plan] = await Promise.all([
     rest(`gyms?select=id,name,slug,timezone,grace_days&id=eq.${req.gym_id}`) as Promise<Ctx['gym'][]>,
     rest(`gym_staff?select=role,status&gym_id=eq.${req.gym_id}&user_id=eq.${userId}`) as Promise<Json[]>,
     // XS Gym plan: XS AI is a Growth/Pro feature. A database without the
     // subscriptions migration has no such function; then nothing is gated.
     (rpc('gym_entitlements', { p_gym: req.gym_id }) as Promise<Json | null>).catch(() => null),
-    extra ? extra() : Promise.resolve(null),
   ]);
   if (!gyms[0] || !staff[0] || staff[0].status !== 'active') throw new ApiError('you are not staff in this gym', 403);
   if ((plan?.features as Json | undefined)?.xs_ai === false) {
@@ -872,7 +871,7 @@ async function loadContext(req: AgentRequest, env: AgentEnv, f: typeof fetch, ex
   }
   const role = String(staff[0].role);
   const perms = new Set(((await rest(`role_permissions?select=permission&role=eq.${role}`)) as Json[]).map((p) => String(p.permission)));
-  return { ctx: { gym: gyms[0], role, perms, today: gymToday(gyms[0].timezone, env.now?.() ?? new Date()), rest, rpc }, extra: extraResult };
+  return { ctx: { gym: gyms[0], role, perms, today: gymToday(gyms[0].timezone, env.now?.() ?? new Date()), rest, rpc } };
 }
 
 // XS AI use is counted in the database per person and per gym, per hour and per day.
@@ -894,13 +893,21 @@ export function limitText(r: { scope?: unknown; period?: unknown; retry_at?: unk
   return `${who} XS AI limit for ${day ? 'today' : 'this hour'}. You can ask again ${when}. Everything else in the app works as usual.`;
 }
 
+export function countFailedText(lang: 'en' | 'ml'): string {
+  return lang === 'ml'
+    ? 'XS AI-ക്ക് ഇപ്പോൾ മറുപടി നൽകാനാകുന്നില്ല. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക. ആപ്പിലെ മറ്റെല്ലാം സാധാരണപോലെ ഉപയോഗിക്കാം.'
+    : "XS AI can't answer right now. Please try again in a few minutes. Everything else in the app works as usual.";
+}
+
 async function takeOne(ctx: Ctx, lang: 'en' | 'ml'): Promise<void> {
   let r: Json | null;
   try { r = (await ctx.rpc('xs_ai_take', { p_gym: ctx.gym.id })) as Json | null; }
   catch (e) {
     // A database without the counting function yet (function deployed first) lets the request through.
     if (e instanceof ApiError && e.status === 404) return;
-    throw e;
+    // Any other failure: a short message for the person; the details only in the log.
+    console.error('xs-ai count', e instanceof ApiError ? e.status : '', e instanceof Error ? e.message : e);
+    throw new ApiError(countFailedText(lang), 503);
   }
   if (r && r.ok === false) throw new ApiError(limitText(r, lang, ctx.gym.timezone), 429);
 }
@@ -987,12 +994,13 @@ export async function runAgent(req: AgentRequest, env: AgentEnv): Promise<AgentR
     if (!env.transcribe) throw new ApiError('Voice is not set up yet: add SARVAM_API_KEY in Supabase Edge Function secrets.', 503);
   } else if (!messages.length || messages[messages.length - 1].role !== 'user') throw new ApiError('the last message must be from the user', 400);
 
-  // Sign-in is verified first; transcription then runs alongside the gym lookups.
-  const { ctx, extra } = await loadContext(req, env, f, audio ? () => env.transcribe!(audio, lang) : undefined);
-  await takeOne(ctx, lang);
+  // Sign-in, gym, plan and the use count come first; only then does anything go to speech or AI.
+  // A spoken message is counted before speech; a typed one only when it goes to the AI (below).
+  const { ctx } = await loadContext(req, env, f);
   let heard: string | undefined;
   if (audio) {
-    heard = String(extra ?? '').trim();
+    await takeOne(ctx, lang);
+    heard = String((await env.transcribe!(audio, lang)) ?? '').trim();
     if (!heard) return { heard: '', reply: lang === 'ml' ? 'കേട്ടില്ല. ഒന്ന് കൂടി പറയാമോ?' : "I didn't catch that. Could you say it again?", actions: [], changed: [] };
     messages.push({ role: 'user', content: heard.slice(0, 2000) });
   }
@@ -1043,6 +1051,7 @@ export async function runAgent(req: AgentRequest, env: AgentEnv): Promise<AgentR
     env.llmApiKey && env.llmBaseUrl && env.llmModel ? [{ name: 'Default', apiKey: env.llmApiKey, baseUrl: env.llmBaseUrl, model: env.llmModel }] : []
   );
   let navigate: string | undefined;
+  if (!audio) await takeOne(ctx, lang);
 
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     const msg = await requestLlmWithFailover(providers, convo, llmTools, f);

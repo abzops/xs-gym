@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { limitText, nameSkeleton, runAgent, tidy, type AgentEnv } from '../../supabase/functions/xs-ai/agent';
+import { countFailedText, limitText, nameSkeleton, runAgent, tidy, type AgentEnv } from '../../supabase/functions/xs-ai/agent';
 
 // A fake Supabase + fake model. Every database write goes through /rpc/<name>,
 // so `rpcCalls` shows exactly what would have changed.
@@ -9,7 +9,7 @@ const RAHUL = { id: '33333333-3333-4333-8333-333333333331', full_name: 'Rahul Kr
 const RAHUL2 = { ...RAHUL, id: '33333333-3333-4333-8333-333333333332', full_name: 'Rahul Menon', member_no: 'XS-0002', due_paise: 0 };
 const OWNER = ['members.read', 'members.write', 'payments.read', 'payments.record', 'payments.reverse', 'reports.financial', 'reports.operational'];
 
-function harness(opts: { perms?: string[]; members?: unknown[]; model?: (body: { messages: { role: string; content: string }[] }) => unknown; signedIn?: boolean; plan?: unknown; take?: unknown } = {}) {
+function harness(opts: { perms?: string[]; members?: unknown[]; model?: (body: { messages: { role: string; content: string }[] }) => unknown; signedIn?: boolean; plan?: unknown; take?: unknown; takeFails?: boolean; staff?: unknown[] } = {}) {
   const rpcCalls: { fn: string; args: Record<string, unknown> }[] = [];
   const modelCalls: unknown[] = [];
   const takeCalls: unknown[] = [];
@@ -27,14 +27,18 @@ function harness(opts: { perms?: string[]; members?: unknown[]; model?: (body: {
       const args = JSON.parse(String(init?.body));
       // The plan check is a read; only commands count as changes.
       if (fn === 'gym_entitlements') return json(opts.plan ?? { features: { xs_ai: true } });
-      if (fn === 'xs_ai_take') { takeCalls.push(args); return json(opts.take ?? { ok: true }); }
+      if (fn === 'xs_ai_take') {
+        takeCalls.push(args);
+        if (opts.takeFails) return json({ code: '57014', message: 'canceling statement due to statement timeout' }, 500);
+        return json(opts.take ?? { ok: true });
+      }
       rpcCalls.push({ fn, args });
       if (fn === 'record_payment') return json({ id: '44444444-4444-4444-8444-444444444444', amount_paise: args.p_amount_paise, method: args.p_method });
       if (fn === 'dashboard_summary') return json({ financial: { collections_today: 250000, reversals_today: 0, cash_today: 100000, upi_today: 150000 } });
       return json({});
     }
     if (url.includes('/rest/v1/gyms')) return json([{ id: GYM, name: 'Iron Temple', slug: 'iron', timezone: 'Asia/Kolkata', grace_days: 3 }]);
-    if (url.includes('/rest/v1/gym_staff')) return json([{ role: 'owner', status: 'active' }]);
+    if (url.includes('/rest/v1/gym_staff')) return json(opts.staff ?? [{ role: 'owner', status: 'active' }]);
     if (url.includes('/rest/v1/role_permissions')) return json((opts.perms ?? OWNER).map((permission) => ({ permission })));
     if (url.includes('/rest/v1/member_overview')) return json(opts.members ?? [RAHUL]);
     return json([]);
@@ -186,7 +190,7 @@ describe('XS AI approval flow', () => {
 
   it('stops at a limit before the AI is asked, and says when to ask again', async () => {
     const h = harness({ take: { ok: false, scope: 'person', period: 'hour', limit: 40, retry_at: '2026-11-14T11:00:00Z' } });
-    await expect(runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'who has dues?' }] }, h.env))
+    await expect(runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'how is Rahul doing?' }] }, h.env))
       .rejects.toMatchObject({ status: 429, message: 'You have reached your XS AI limit for this hour. You can ask again at 4:30 pm. Everything else in the app works as usual.' });
     expect(h.modelCalls).toHaveLength(0);
     expect(h.rpcCalls).toHaveLength(0);
@@ -195,5 +199,46 @@ describe('XS AI approval flow', () => {
   it('says the limit in the chosen language, for the gym and for the day', () => {
     expect(limitText({ scope: 'gym', period: 'day', retry_at: '2026-11-14T18:30:00Z' }, 'en', 'Asia/Kolkata')).toBe('This gym has reached its XS AI limit for today. You can ask again tomorrow. Everything else in the app works as usual.');
     expect(limitText({ scope: 'person', period: 'hour', retry_at: '2026-11-14T11:00:00Z' }, 'ml', 'Asia/Kolkata')).toBe('നിങ്ങളുടെ ഈ മണിക്കൂറിലെ XS AI പരിധി കഴിഞ്ഞു. 4:30 pm-ന് വീണ്ടും ചോദിക്കാം. ആപ്പിലെ മറ്റെല്ലാം സാധാരണപോലെ ഉപയോഗിക്കാം.');
+  });
+
+  const OVER = { ok: false, scope: 'gym', period: 'day', limit: 600, retry_at: '2026-11-14T18:30:00Z' };
+  const voice = { gym_id: GYM, messages: [], audio: { data: 'AAAA', mime: 'audio/webm' } };
+  it.each([
+    ['over the limit', { take: OVER }, 429],
+    ['plan without XS AI', { plan: { features: { xs_ai: false } } }, 402],
+    ['not staff in the gym', { staff: [] }, 403],
+    ['the count cannot be taken', { takeFails: true }, 503],
+  ])('sends no voice to speech when %s', async (_, opts, status) => {
+    const h = harness(opts);
+    const transcribe = vi.fn(async () => 'hello');
+    await expect(runAgent(voice, { ...h.env, transcribe })).rejects.toMatchObject({ status });
+    expect(transcribe).not.toHaveBeenCalled();
+  });
+
+  it('counts a spoken message once, before speech', async () => {
+    const h = harness();
+    const order: string[] = [];
+    const transcribe = vi.fn(async () => { order.push(`speech after ${h.takeCalls.length} count`); return 'dues'; });
+    await runAgent(voice, { ...h.env, transcribe });
+    expect(order).toEqual(['speech after 1 count']);
+    expect(h.takeCalls).toHaveLength(1);
+  });
+
+  it('does not count ready answers that need no AI', async () => {
+    const h = harness();
+    for (const content of ['hello', 'who has dues?', 'today collection', 'ഇന്നത്തെ കളക്ഷൻ'])
+      await runAgent({ gym_id: GYM, messages: [{ role: 'user', content }] }, h.env);
+    expect(h.takeCalls).toHaveLength(0);
+    expect(h.modelCalls).toHaveLength(0);
+  });
+
+  it('shows a short message when the count cannot be taken, not the database text', async () => {
+    for (const lang of ['en', 'ml'] as const) {
+      const h = harness({ takeFails: true });
+      const err = await runAgent({ gym_id: GYM, lang, messages: [{ role: 'user', content: lang === 'ml' ? 'ഇന്നത്തെ വിവരം പറയൂ' : 'tell me about today' }] }, h.env).catch((e) => e);
+      expect(err).toMatchObject({ status: 503, message: countFailedText(lang) });
+      expect(String(err.message)).not.toMatch(/canceling|statement|timeout/);
+      expect(h.modelCalls).toHaveLength(0);
+    }
   });
 });

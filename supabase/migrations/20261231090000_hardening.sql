@@ -1,7 +1,7 @@
 -- Housekeeping, 31 Dec 2026 (undo: supabase/rollback/20261231090000_hardening.down.sql).
 --  1. XS AI use is counted per person and per gym, per hour and per day; over a limit, XS AI says so.
 --  2. Adding staff by email needs an account whose email is confirmed.
---  3. Billing tables are changed only through the database's own functions.
+--  3. Billing tables and the platform admin list are changed only through the database's own functions.
 
 -- 1. XS AI use ------------------------------------------------------------------------------------
 create table private.xs_ai_limits (
@@ -13,26 +13,28 @@ create table private.xs_ai_limits (
 );
 insert into private.xs_ai_limits default values;
 
--- One row per person, gym and clock hour.
+-- One row per person, gym and clock hour of the gym's own time zone (so the day and its
+-- first hour start at the gym's midnight, not in the middle of a UTC hour).
 create table private.xs_ai_use (
   gym_id  uuid not null references public.gyms (id) on delete cascade,
   user_id uuid not null,
-  hour    timestamptz not null,
+  hour    timestamp not null,   -- start of the hour, gym's local time
   n       int not null default 0,
   primary key (gym_id, user_id, hour)
 );
 create index xs_ai_use_gym_hour on private.xs_ai_use (gym_id, hour);
 
--- Takes one XS AI request for the signed-in person in this gym. Over a limit it takes nothing and
--- says which limit and when it opens again: {ok, scope: person|gym, period: hour|day, limit, retry_at}.
-create function public.xs_ai_take(p_gym uuid)
+-- Takes one XS AI request for the signed-in person in this gym at the given moment. Over a limit it
+-- takes nothing and says which limit and when it opens again: {ok, scope: person|gym, period: hour|day, limit, retry_at}.
+create function private.xs_ai_take_at(p_gym uuid, p_now timestamptz)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
   v_uid   uuid := auth.uid();
   v_lim   private.xs_ai_limits;
   v_tz    text;
-  v_hour  timestamptz := date_trunc('hour', now());
-  v_day   timestamptz;
+  v_local timestamp;
+  v_hour  timestamp;
+  v_day   timestamp;
   v_ph int; v_pd int; v_gh int; v_gd int;
   v_over  jsonb;
 begin
@@ -48,20 +50,22 @@ begin
   -- one request at a time per gym, so two at once cannot both pass the last free place
   perform pg_advisory_xact_lock(hashtextextended('xs_ai_take:' || p_gym::text, 0));
   select * into v_lim from private.xs_ai_limits where id;
-  v_day := date_trunc('day', now() at time zone v_tz) at time zone v_tz;
+  v_local := p_now at time zone v_tz;
+  v_hour := date_trunc('hour', v_local);
+  v_day := date_trunc('day', v_local);
 
   select coalesce(sum(n) filter (where user_id = v_uid and hour = v_hour), 0),
          coalesce(sum(n) filter (where user_id = v_uid), 0),
          coalesce(sum(n) filter (where hour = v_hour), 0),
          coalesce(sum(n), 0)
     into v_ph, v_pd, v_gh, v_gd
-    from private.xs_ai_use where gym_id = p_gym and hour >= v_day;
+    from private.xs_ai_use where gym_id = p_gym and hour >= v_day and hour < v_day + interval '1 day';
 
   v_over := case
-    when v_pd >= v_lim.person_per_day then jsonb_build_object('scope', 'person', 'period', 'day', 'limit', v_lim.person_per_day, 'retry_at', v_day + interval '1 day')
-    when v_gd >= v_lim.gym_per_day then jsonb_build_object('scope', 'gym', 'period', 'day', 'limit', v_lim.gym_per_day, 'retry_at', v_day + interval '1 day')
-    when v_ph >= v_lim.person_per_hour then jsonb_build_object('scope', 'person', 'period', 'hour', 'limit', v_lim.person_per_hour, 'retry_at', v_hour + interval '1 hour')
-    when v_gh >= v_lim.gym_per_hour then jsonb_build_object('scope', 'gym', 'period', 'hour', 'limit', v_lim.gym_per_hour, 'retry_at', v_hour + interval '1 hour')
+    when v_pd >= v_lim.person_per_day then jsonb_build_object('scope', 'person', 'period', 'day', 'limit', v_lim.person_per_day, 'retry_at', (v_day + interval '1 day') at time zone v_tz)
+    when v_gd >= v_lim.gym_per_day then jsonb_build_object('scope', 'gym', 'period', 'day', 'limit', v_lim.gym_per_day, 'retry_at', (v_day + interval '1 day') at time zone v_tz)
+    when v_ph >= v_lim.person_per_hour then jsonb_build_object('scope', 'person', 'period', 'hour', 'limit', v_lim.person_per_hour, 'retry_at', (v_hour + interval '1 hour') at time zone v_tz)
+    when v_gh >= v_lim.gym_per_hour then jsonb_build_object('scope', 'gym', 'period', 'hour', 'limit', v_lim.gym_per_hour, 'retry_at', (v_hour + interval '1 hour') at time zone v_tz)
   end;
   if v_over is not null then
     return jsonb_build_object('ok', false) || v_over;
@@ -69,9 +73,15 @@ begin
 
   insert into private.xs_ai_use (gym_id, user_id, hour, n) values (p_gym, v_uid, v_hour, 1)
   on conflict (gym_id, user_id, hour) do update set n = private.xs_ai_use.n + 1;
-  delete from private.xs_ai_use where gym_id = p_gym and hour < now() - interval '3 days';
+  delete from private.xs_ai_use where gym_id = p_gym and hour < v_day - interval '2 days';
   return jsonb_build_object('ok', true);
 end;
+$$;
+revoke execute on function private.xs_ai_take_at(uuid, timestamptz) from public, anon, authenticated;
+
+create function public.xs_ai_take(p_gym uuid)
+returns jsonb language sql security definer set search_path = '' as $$
+  select private.xs_ai_take_at(p_gym, now());
 $$;
 revoke execute on function public.xs_ai_take(uuid) from public, anon;
 grant execute on function public.xs_ai_take(uuid) to authenticated;
@@ -88,13 +98,10 @@ begin
     raise exception 'XS422: role must be manager, reception or trainer' using errcode = '22023';
   end if;
   select * into v_user from auth.users where lower(email) = lower(btrim(p_email));
-  if v_user.id is null then
+  -- (an account whose email is not confirmed gets the same answer as no account)
+  if v_user.id is null or v_user.email_confirmed_at is null then
     raise exception 'XS404: no account uses that email. Ask them to sign up first, then add them.'
       using errcode = 'P0002';
-  end if;
-  if v_user.email_confirmed_at is null then
-    raise exception 'XS422: that account has not confirmed its email yet. Ask them to open the link in their sign-up email, then add them.'
-      using errcode = '22023';
   end if;
   if v_user.id = auth.uid() then
     raise exception 'XS422: you cannot change your own role' using errcode = '22023';
@@ -115,14 +122,14 @@ begin
 end;
 $$;
 
--- 3. Billing tables: reads stay as they are; changes only through functions ---------------------
+-- 3. Billing tables and platform admins: reads stay as they are; changes only through functions ---------------------
 -- (a function, so a billing table added later can be closed the same way)
 create function private.close_billing_writes()
 returns int language plpgsql security definer set search_path = '' as $$
 declare t text; v_n int := 0;
 begin
   for t in select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace
-            where n.nspname = 'public' and c.relkind = 'r' and c.relname like 'saas\_%'
+            where n.nspname = 'public' and c.relkind = 'r' and (c.relname like 'saas\_%' or c.relname = 'platform_admins')
   loop
     execute format('revoke insert, update, delete, truncate on public.%I from anon, authenticated', t);
     v_n := v_n + 1;
