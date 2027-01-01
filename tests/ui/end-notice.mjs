@@ -167,7 +167,7 @@ for (const size of SIZES) for (const large of [false, true]) {
     await page.getByRole('button', { name: 'English' }).click();
     // Pay opens Subscription: no banner, no XS AI button, and a price with its button on the first screen.
     await page.getByRole('button', { name: 'Pay', exact: true }).click();
-    await page.waitForURL(/\/billing$/); await page.getByRole('heading', { name: 'Choose a plan' }).waitFor(); await page.waitForTimeout(500);
+    await page.waitForURL(/\/billing$/); await page.getByRole('heading', { name: 'Plans', exact: true }).waitFor(); await page.waitForTimeout(500);
     ok(await banner(page).count() === 0, `${tag} Subscription: no banner (its own card says it)`);
     const h1 = await page.locator('.billing-head h1').evaluate((el) => [el.scrollWidth, el.clientWidth]);
     ok(h1[0] <= h1[1] + 1, `${tag} Subscription: title not cut (${h1})`);

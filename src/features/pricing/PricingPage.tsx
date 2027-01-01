@@ -51,6 +51,9 @@ export function PricingPage() {
                   Start {trialDays}-day free trial
                 </Link>
               )} />
+              {pricing.data.plans.filter(canBuy).length === 1 && (
+                <p className="pr-note" data-testid="trial-only">After the trial you can choose {pricing.data.plans.find(canBuy)!.name}. Analytics, Enquiries and XS AI are only in the trial for now.</p>
+              )}
               <p className="pr-note">{taxLine(pricing.data.terms)} Prices in Indian rupees.</p>
 
               <section id="compare" className="stack">
@@ -62,13 +65,7 @@ export function PricingPage() {
                 <h2>Billing, renewals and your data</h2>
                 <dl className="pr-faq">
                   <dt>What happens after the free trial?</dt>
-                  <dd>{(() => {
-                    const buy = pricing.data.plans.filter(canBuy);
-                    const only = buy.length === 1 ? buy[0] : null;
-                    const lost = only ? pricing.data.features.filter((f) => f.gated && f.available && f.key !== 'priority_support'
-                      && only.features[f.key as keyof typeof only.features] === false).map((f) => f.label) : [];
-                    return only && lost.length ? `The trial has every feature; ${lost.join(', ')} are not in ${only.name}, the plan you can buy now. ` : '';
-                  })()}Choose a plan and pay for a month or a year. After it ends the app works as usual for {pricing.data.terms.grace_days} more {pricing.data.terms.grace_days === 1 ? 'day' : 'days'} so you can pay. After that the gym is view only: you can still see and export everything, and it unlocks the moment you pay.</dd>
+                  <dd>Choose a plan and pay for a month or a year. After it ends the app works as usual for {pricing.data.terms.grace_days} more {pricing.data.terms.grace_days === 1 ? 'day' : 'days'} so you can pay. After that the gym is view only: you can still see and export everything, and it unlocks the moment you pay.</dd>
                   <dt>Will I be charged automatically?</dt>
                   <dd>No. Each payment buys one period. We remind you before it ends, and you pay for the next one when you choose.</dd>
                   <dt>Can I change plans?</dt>

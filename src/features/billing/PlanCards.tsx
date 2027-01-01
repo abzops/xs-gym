@@ -79,6 +79,7 @@ export function PlanCards({ pricing, cycle, current, featured = 'growth', action
               <span className="amount">{price ? formatINR(price) : '—'}</span>
               <span className="per">{price ? (cycle === 'monthly' ? w.perMonth : w.perYear) : w.notSold}</span>
             </div>
+            {na && <p className="plan-na">{w.notAvailableNow}</p>}
             <p className="plan-price-note">
               {perMonth ? <>{w.aMonth(formatINR(perMonth))}{save > 0 && <span className="save-chip">{w.save(formatINR(save))}</span>}</> : ' '}
             </p>
@@ -94,7 +95,7 @@ export function PlanCards({ pricing, cycle, current, featured = 'growth', action
               ))}
             </ul>
             <div className="grow" />
-            <div className="plan-action">{na ? <p className="plan-na">{w.notAvailableNow}</p> : action(p)}</div>
+            {!na && <div className="plan-action">{action(p)}</div>}
           </article>
         );
       })}

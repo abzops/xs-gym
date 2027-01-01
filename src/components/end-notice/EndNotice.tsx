@@ -1,6 +1,6 @@
 // Plan-end banner and popup. Shared and wordless: the app passes every word and date in.
 // Copy this folder as it is into XS Salon or XS Arena; only the words file is per app.
-import { CreditCard } from 'lucide-react';
+import { CreditCard, MessageCircle } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { NavLink } from 'react-router';
@@ -21,7 +21,9 @@ export function EndNoticeBanner({ words }: { words: BannerWords }) {
       <span className="end-banner-text">
         {words.lines.map((l, i) => <span key={l.lang} lang={l.lang} className={i === 0 ? 'first' : 'second'}>{l.text}</span>)}
       </span>
-      {words.action && <NavLink className="end-banner-pay" to={words.action.href}><CreditCard size={18} aria-hidden /> {words.action.label}</NavLink>}
+      {words.action && (words.action.href.startsWith('mailto:')
+        ? <a className="end-banner-pay" href={words.action.href}><MessageCircle size={18} aria-hidden /> {words.action.label}</a>
+        : <NavLink className="end-banner-pay" to={words.action.href}><CreditCard size={18} aria-hidden /> {words.action.label}</NavLink>)}
     </div>
   );
 }

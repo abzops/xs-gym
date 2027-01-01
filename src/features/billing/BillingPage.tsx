@@ -3,7 +3,7 @@
 // invoices. The owner (billing.manage) acts; other staff see a summary.
 // Nothing here grants access: the server confirms every payment with Razorpay.
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarClock, CircleCheck, CreditCard, Download, FileText, RefreshCw, ShieldCheck } from 'lucide-react';
+import { CalendarClock, CircleCheck, CreditCard, Download, FileText, MessageCircle, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useGym } from '../../app/gym';
@@ -21,6 +21,7 @@ import './billing.css';
 import '../settings/profile.css';
 import { CycleSwitch, PlanCards, taxLine } from './PlanCards';
 import { statusLine } from './status';
+import { biggerGym } from './noticePrice';
 import { LEGAL } from '../../../supabase/functions/_shared/legal';
 import { LegalLinks, legalHref } from '../legal/LegalPage';
 import { LangSwitch } from '../../components/end-notice/LangSwitch';
@@ -100,21 +101,36 @@ export function BillingPage() {
     const price = cycle === 'monthly' ? p.monthly_paise : p.annual_paise;
     if (!owner) return null;
     if (!price) return <button className="btn block" disabled>{sw.notSoldBtn(cycle !== 'monthly')}</button>;
-    // A gym bigger than this plan: no pay button, one kind line with the one contact setting.
-    if (!fitsPlan(p, ent)) return <p className="plan-fit" data-testid="bigger-gym">{sw.biggerGym(
-      p.member_limit === null ? '∞' : p.member_limit.toLocaleString('en-IN'), p.staff_limit ?? 0,
-      pricing.data?.terms.more_contact ?? pricing.data?.terms.support_email ?? 'support@xelorsoft.com')}</p>;
+    // A gym bigger than this plan: no pay button and no trial line; a box to write to us (spec 6a).
+    if (!fitsPlan(p, ent)) {
+      const contact = pricing.data?.terms.more_contact ?? pricing.data?.terms.support_email ?? 'support@xelorsoft.com';
+      const [user, host] = contact.split('@');
+      return (
+        <div className="bigger-gym" data-testid="bigger-gym">
+          <p className="bigger-title"><b>{sw.biggerTitle(p.name)}</b></p>
+          <p>{sw.biggerText(p.name, p.member_limit === null ? '∞' : p.member_limit.toLocaleString('en-IN'), p.staff_limit ?? 0, {
+            members: p.member_limit !== null && ent.usage.members > p.member_limit ? ent.usage.members : null,
+            staff: p.staff_limit !== null && ent.usage.staff > p.staff_limit ? ent.usage.staff : null })}</p>
+          <a className="btn block bigger-write" href={`mailto:${contact}`}><MessageCircle size={18} aria-hidden /> {sw.writeToUs}</a>
+          <p className="bigger-address">{user}{host !== undefined && <>@<wbr />{host}</>}</p>
+        </div>
+      );
+    }
     // Every plan can be paid now (QA 8, 9, small 2): a smaller plan or cycle is added after the paid time.
     let label = w.choose(p.name, formatINR(price));
     if (paidPeriod && ent.plan_id === p.id && ent.billing_cycle === cycle) label = w.payNext(formatINR(price));
     else if (paidPeriod && ent.effective_state === 'ACTIVE' && (rankOf(p.id) > rankOf(ent.plan_id) || (p.id === ent.plan_id && cycle === 'annual' && ent.billing_cycle === 'monthly'))) label = w.upgradeTo(p.name, formatINR(price));
-    return <button className={`btn block plan-go ${p.id === pricing.data?.plans.find(canBuy)?.id ? 'primary' : ''}`} onClick={() => setChoice(p)}>{label}</button>;
+    const btn = <button className={`btn block plan-go ${p.id === pricing.data?.plans.find(canBuy)?.id ? 'primary' : ''}`} onClick={() => setChoice(p)}>{label}</button>;
+    // The trial line stands in the Starter card, directly above its button (spec 6a), for a gym on or after its trial.
+    const lost = (ent.state === 'TRIALING' || ent.end_notice?.kind === 'trial') && pricing.data ? lostFeatures(p, ent, pricing.data) : 0;
+    return lost ? <><p className="trial-only" data-testid="trial-only">{sw.trialOnly}</p>{btn}</> : btn;
   };
 
   // While a plan-end notice is active the plans come straight after the card (fix 5).
   const notice = ent.end_notice ?? null;
   const ended = !!notice && notice.stage !== 'ending';
   const byText = notice ? (lang === 'ml' ? dateTimeMl(notice.pay_by) : dateTimeEn(notice.pay_by)) : '';
+  const big = owner && !!biggerGym(ent, pricing.data);
   const membersPct = ent.limits.members ? Math.min(100, Math.round((ent.usage.members / ent.limits.members) * 100)) : 0;
   const staffPct = ent.limits.staff ? Math.min(100, Math.round((ent.usage.staff / ent.limits.staff) * 100)) : 0;
 
@@ -125,11 +141,6 @@ export function BillingPage() {
             <>
               <CycleSwitch cycle={cycle} onChange={setCycle} pricing={pricing.data} lang={lang} />
               <PlanCards pricing={pricing.data} cycle={cycle} current={currentPlan && paidPeriod ? ent.plan_id : null} action={actionFor} compact={!!notice} lang={lang} />
-              {(ent.state === 'TRIALING' || notice?.kind === 'trial') && (() => {
-                const starter = pricing.data.plans.find(canBuy);
-                const lost = starter ? lostFeatures(starter, ent, pricing.data, sw) : [];
-                return lost.length > 0 && <Notice><span data-testid="trial-only">{sw.trialOnly(lost)}</span></Notice>;
-              })()}
               <p className="terms">{taxLine(pricing.data.terms, lang)} {sw.noRenewLong}</p>
             </>
           )}
@@ -148,7 +159,9 @@ export function BillingPage() {
       {ended ? (
         <section className="sub-hero ended" aria-label={sw.currentSub} data-testid="sub-card">
           <h2>{notice!.stage === 'view_only' ? w.cardViewOnly : w.cardEnded(notice!.kind === 'trial')}</h2>
-          <p className="ended-text">{notice!.stage === 'view_only' ? w.cardViewOnlyText : w.cardEndedText(byText)}</p>
+          <p className="ended-text">{big
+            ? (notice!.stage === 'view_only' ? sw.biggerCardViewOnly : sw.biggerCardEnded(byText))
+            : notice!.stage === 'view_only' ? w.cardViewOnlyText : w.cardEndedText(byText)}</p>
         </section>
       ) : (
       <section className="sub-hero" aria-label={sw.currentSub} data-testid="sub-card">
@@ -274,8 +287,7 @@ export function BillingPage() {
 
       {!owner && <p className="terms">{sw.ownerOnly}</p>}
 
-      {choice && <CheckoutSheet lang={lang} plan={choice} cycle={cycle} onClose={() => setChoice(null)}
-        lost={pricing.data ? lostFeatures(choice, ent, pricing.data, sw) : []} />}
+      {choice && <CheckoutSheet lang={lang} plan={choice} cycle={cycle} onClose={() => setChoice(null)} />}
       {cancelling && <CancelSheet sw={sw} extraDays={ent.extra_days ?? 2} onClose={() => setCancelling(false)} onDone={async () => { setCancelling(false); await refresh(); toast(sw.toastCancelled); }} />}
     </div>
   );
@@ -315,15 +327,14 @@ function ReturnState({ w, lang, pending, error, result, amount, email, onCheck }
 function fitsPlan(p: PublicPlan, ent: Entitlements) {
   return (p.member_limit === null || ent.usage.members <= p.member_limit) && (p.staff_limit === null || ent.usage.staff <= p.staff_limit);
 }
-/** Features the gym has now (a trial has everything) that this plan doesn't have, by their shown names. */
-function lostFeatures(p: PublicPlan, ent: Entitlements, pricing: Pricing, sw: SubWords): string[] {
+/** How many features the gym has now (a trial has everything) that this plan doesn't have. */
+function lostFeatures(p: PublicPlan, ent: Entitlements, pricing: Pricing): number {
   return pricing.features
     .filter((f) => f.gated && f.available && !NOT_OFFERED_YET.has(f.key) && f.key !== 'priority_support')
-    .filter((f) => ent.features[f.key as keyof Entitlements['features']] !== false && p.features[f.key as keyof PublicPlan['features']] === false)
-    .map((f) => sw.feature(f.key, f.label) ?? f.label);
+    .filter((f) => ent.features[f.key as keyof Entitlements['features']] !== false && p.features[f.key as keyof PublicPlan['features']] === false).length;
 }
 
-function CheckoutSheet({ lang, plan, cycle, onClose, lost }: { lang: Lang; plan: PublicPlan; cycle: Cycle; onClose: () => void; lost: string[] }) {
+function CheckoutSheet({ lang, plan, cycle, onClose }: { lang: Lang; plan: PublicPlan; cycle: Cycle; onClose: () => void }) {
   const { gym } = useGym();
   const w = billingWords(lang);
   const quote = useQuery({ queryKey: ['saas-quote', gym.id, plan.id, cycle], queryFn: () => quoteCheckout(gym.id, plan.id, cycle), retry: false });
@@ -361,7 +372,6 @@ function CheckoutSheet({ lang, plan, cycle, onClose, lost }: { lang: Lang; plan:
       {quote.isPending ? <Loading rows={3} /> : quote.error ? <Notice tone="bad">{errorMessage(quote.error)}</Notice> : q && (
         <div className="stack pay-sheet" lang={lang}>
           {q.provisional && <Notice tone="warn">{subWords(lang).provisionalQuote}</Notice>}
-          {lost.length > 0 && <Notice><span data-testid="trial-only">{subWords(lang).trialOnly(lost)}</span></Notice>}
           {(q.credit_paise > 0 || q.amount_paise !== q.list_price_paise) && (
             <div className="quote">
               <div className="line"><span>{plan.name}, {w.month(q.months)}</span><span className="amt">{formatINR(q.list_price_paise)}</span></div>

@@ -31,7 +31,8 @@ const S = {
 };
 
 // English words a Malayalam screen may still show.
-const ALLOWED = new Set(['XS', 'Gym', 'AI', 'Starter', 'Growth', 'Pro', 'Pilot', 'Launch', 'Razorpay', 'UPI', 'WhatsApp', 'Excel', 'CSV', 'PDF',
+// "Analytics" and "Enquiries" stay English in the Starter trial line while the menu shows them in English (spec 6a).
+const ALLOWED = new Set(['Analytics', 'Enquiries', 'XS', 'Gym', 'AI', 'Starter', 'Growth', 'Pro', 'Pilot', 'Launch', 'Razorpay', 'UPI', 'WhatsApp', 'Excel', 'CSV', 'PDF',
   'GSTIN', 'Xelorsoft', 'Iron', 'Temple', 'Kozhikode', 'TEST', 'XSG', 'OTP', 'Abhinand']);   // people's names
 
 /** Words of the other language in the given parts of the page (lang="en" parts skipped when checking Malayalam). */

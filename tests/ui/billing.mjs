@@ -24,7 +24,7 @@ const cases = [
     return cards === 3 && yearly === 3 && (await p.getByText('Provisional price').count()) === 0 && (await p.getByText('₹19,990').count()) === 1;
   }],
   ['billing-trial', `${g}/billing`, 'trial', null, async (p) => {
-    await p.getByText('Choose a plan').waitFor();
+    await p.getByRole('heading', { name: 'Plans', exact: true }).waitFor();
     await p.getByRole('button', { name: /^Choose Growth · ₹999$/ }).click();
     const payBtn = p.getByRole('button', { name: /^Pay ₹999$/ });
     await payBtn.waitFor();

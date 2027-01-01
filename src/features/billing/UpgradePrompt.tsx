@@ -9,6 +9,8 @@ import { useQuery } from '@tanstack/react-query';
 import { FEATURE_PLAN, canBuy, loadPricing, type PublicPlan } from '../../lib/billingApi';
 import './billing.css';
 
+const FEATURE_NAME: Record<string, string> = { analytics: 'Analytics', enquiries: 'Enquiries', xs_ai: 'XS AI' };
+
 export function UpgradePrompt({ feature, title, children }: { feature: string; title: string; children: ReactNode }) {
   const { gym, can, entitlements } = useGym();
   const pricing = useQuery({ queryKey: ['public-pricing'], queryFn: loadPricing, staleTime: 5 * 60_000 });
@@ -17,14 +19,19 @@ export function UpgradePrompt({ feature, title, children }: { feature: string; t
   return (
     <div className="card upgrade-card">
       <span className="icon" aria-hidden><Lock size={22} /></span>
-      <h2>{title}</h2>
-      <p>{children}</p>
       {buyable ? <>
+        <h2>{title}</h2>
+        <p>{children}</p>
         <p>Included in <b>{buyable.name ?? FEATURE_PLAN[feature] ?? 'Growth'}</b>{entitlements?.plan_name ? ` · you are on ${entitlements.plan_name}` : ''}.</p>
         {can('billing.manage')
           ? <Link className="btn primary" to={`/g/${gym.slug}/billing`}>See plans</Link>
           : <p>Ask the gym owner to upgrade.</p>}
-      </> : pricing.data && <p data-testid="not-available">This is not in your plan{entitlements?.plan_name ? ` (${entitlements.plan_name})` : ''}, and it isn't available to buy at the moment.</p>}
+      </> : pricing.data && <>
+        {/* Nothing with this feature can be bought now (spec 6a): say so, and lead back Home. */}
+        <h2>Not available now</h2>
+        <p data-testid="not-available">{FEATURE_NAME[feature] ?? 'This'} is not in your plan, and it is not available now. Nothing you entered is deleted.</p>
+        <Link className="btn" to={`/g/${gym.slug}`}>Go to Home</Link>
+      </>}
     </div>
   );
 }

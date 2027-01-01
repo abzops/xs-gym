@@ -7,7 +7,7 @@ import type { Lang } from '../../lib/lang';
 export const BILLING_WORDS = {
   en: {
     pageTitle: 'Subscription',
-    choosePlan: 'Choose a plan',
+    choosePlan: 'Plans',
     changeOrRenew: 'Change or renew',
     // black card while a plan-end notice is active
     cardEnded: (trial: boolean): string => (trial ? 'Free trial ended' : 'Plan ended'),
@@ -53,7 +53,7 @@ export const BILLING_WORDS = {
   },
   ml: {
     pageTitle: 'സബ്സ്ക്രിപ്ഷൻ',
-    choosePlan: 'ഒരു പ്ലാൻ എടുക്കൂ',
+    choosePlan: 'പ്ലാനുകൾ',
     changeOrRenew: 'പ്ലാൻ മാറ്റാം / പുതുക്കാം',
     cardEnded: (trial: boolean): string => (trial ? 'ഫ്രീ ട്രയൽ കഴിഞ്ഞു' : 'പ്ലാൻ കഴിഞ്ഞു'),
     cardEndedText: (by: string) => `${by}-ന് മുമ്പ് പണം അടയ്ക്കൂ. അതുവരെ ആപ്പ് പഴയതുപോലെ ഉപയോഗിക്കാം.`,

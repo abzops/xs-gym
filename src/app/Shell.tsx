@@ -10,7 +10,7 @@ import { todayInGym } from '../lib/dates';
 import { isComplimentary, loadPricing } from '../lib/billingApi';
 import { useLang } from '../lib/lang';
 import { XS_AI_OPEN } from '../features/ai/openEvent';
-import { noticePrice } from '../features/billing/noticePrice';
+import { noticePrice, biggerGym } from '../features/billing/noticePrice';
 import { ViewOnlyGuard } from '../features/billing/ViewOnly';
 import { setTransition } from '../lib/motion';
 import { pageModules, prefetchSection } from '../lib/sections';
@@ -90,7 +90,7 @@ export function Shell() {
   // The Subscription page's own card says the same, and its Pay would point at itself.
   const banner = notice && onBilling ? null
     : notice
-    ? <EndNoticeBanner words={bannerWords(notice, can('billing.manage') ? `${base}/billing` : null, lang)} />
+    ? <EndNoticeBanner words={bannerWords(notice, can('billing.manage') ? `${base}/billing` : null, lang, biggerGym(ent, pricing.data)?.contact)} />
     : !canWrite
     ? <Notice tone="warn">{sw.bannerEnded}{can('billing.manage') ? billingLink : sw.bannerAskOwner}</Notice>
     : ent && !isComplimentary(ent) && (ent.effective_state === 'PAST_DUE' || ent.effective_state === 'GRACE_PERIOD')
@@ -222,7 +222,8 @@ export function Shell() {
           // the popup would cover "don't pay again" with a Pay button (QA 7).
           show={(notice.stage === 'pay_by' || notice.stage === 'last_day') && !onBilling} seenKey={`xs-end-notice:${gym.id}`} day={ent?.today_ist}
           words={popupWords(notice, can('billing.manage'), noticePrice(ent, pricing.data))} lang={lang} onLang={setLang}
-          onPrimary={() => navigate(`${base}/billing`)} />
+          onPrimary={() => { const big = biggerGym(ent, pricing.data);
+            if (big && can('billing.manage')) window.location.href = `mailto:${big.contact}`; else navigate(`${base}/billing`); }} />
       )}
 
       {more && (

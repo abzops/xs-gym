@@ -5,15 +5,27 @@ import { dateTimeEn, dateTimeMl, timeEn, timeMl } from '../../components/end-not
 import type { EndNotice } from '../../lib/billingApi';
 
 /** Price line for the popup, from the pricing data only. null = leave the sentence out. */
-export type NoticePrice = { amount: string; yearly: boolean; plan?: string } | null;
+export type NoticePrice = { amount: string; yearly: boolean; plan?: string; only?: string }
+  | { contact: string; plan: string } | null;   // contact: a gym bigger than the plans on sale, writes to us
 
 const trial = (n: EndNotice) => n.kind === 'trial';
 
 /** Banner, in the app's one language. `payHref` = the owner's Subscription page; null for staff. */
-export function bannerWords(n: EndNotice, payHref: string | null, lang: 'en' | 'ml' = 'en'): BannerWords {
+export function bannerWords(n: EndNotice, payHref: string | null, lang: 'en' | 'ml' = 'en', contact?: string | null): BannerWords {
+  if (contact && payHref && n.stage !== 'ending') return biggerBanner(n, contact, lang);
   const w = bannerBoth(n, payHref);
   return { ...w, lines: w.lines.filter((l) => l.lang === lang),
     action: w.action && { ...w.action, label: lang === 'ml' ? 'അടയ്ക്കൂ' : w.action.label } };
+}
+
+/** A gym bigger than the plans on sale (spec 6a): write to us instead of paying. The link opens the address. */
+function biggerBanner(n: EndNotice, contact: string, lang: 'en' | 'ml'): BannerWords {
+  const action = { label: lang === 'ml' ? 'ഞങ്ങൾക്ക് എഴുതൂ' : 'Write to us', href: `mailto:${contact}` };
+  const text = n.stage === 'view_only'
+    ? (lang === 'ml' ? 'പ്ലാൻ കഴിഞ്ഞു. തുടരാൻ ഞങ്ങൾക്ക് എഴുതൂ' : 'Your plan has ended. Write to us to add or change again')
+    : lang === 'ml' ? `${trial(n) ? 'ട്രയൽ' : 'പ്ലാൻ'} കഴിഞ്ഞു. ${dateTimeMl(n.pay_by)}-ന് മുമ്പ് ഞങ്ങൾക്ക് എഴുതൂ`
+      : `${trial(n) ? 'Free trial' : 'Plan'} ended. Write to us by ${dateTimeEn(n.pay_by)}`;
+  return { lines: [{ lang, text }], tone: n.stage === 'view_only' ? 'bad' : 'warn', action };
 }
 
 function bannerBoth(n: EndNotice, payHref: string | null): BannerWords {
@@ -45,10 +57,15 @@ function bannerBoth(n: EndNotice, payHref: string | null): BannerWords {
 /** Popup after the end, during the extra days. One language at a time (switch at the top). */
 export function popupWords(n: EndNotice, isOwner: boolean, price: NoticePrice): PopupWords {
   const last = n.stage === 'last_day';
-  const priceEn = !price ? '' : price.plan
+  if (price && 'contact' in price && isOwner) return biggerPopup(n, price.plan);
+  const priceEn = !price || 'contact' in price ? '' : price.only
+    ? <> {price.only} is <b>{price.amount}</b> a month.</>
+    : price.plan
     ? <> Your {price.plan} plan is <b>{price.amount}</b> {price.yearly ? 'a year' : 'a month'}.</>
     : <> From <b>{price.amount}</b> {price.yearly ? 'a year' : 'a month'}.</>;
-  const priceMl = !price ? '' : price.plan
+  const priceMl = !price || 'contact' in price ? '' : price.only
+    ? <> {price.only}: മാസം <b>{price.amount}</b>.</>
+    : price.plan
     ? <> {price.plan} പ്ലാൻ: {price.yearly ? 'വർഷം' : 'മാസം'} <b>{price.amount}</b>.</>
     : <> {price.yearly ? 'വർഷം' : 'മാസം'} <b>{price.amount}</b> മുതൽ.</>;
   return {
@@ -75,6 +92,33 @@ export function popupWords(n: EndNotice, isOwner: boolean, price: NoticePrice): 
       ],
       primary: isOwner ? 'പണം അടയ്ക്കാം' : 'ശരി',
       secondary: isOwner ? 'പിന്നീട്' : undefined,
+    },
+  };
+}
+
+/** Popup for a gym bigger than the plans on sale (spec 6a). The button opens the address. */
+function biggerPopup(n: EndNotice, plan: string): PopupWords {
+  const last = n.stage === 'last_day';
+  return {
+    en: {
+      title: trial(n) ? 'Your free trial has ended' : 'Your plan has ended',
+      lines: [
+        last ? <><b>Today is the last day.</b> The app works until {timeEn(n.pay_by)} tonight.</>
+          : <>The app works as usual until <b>{dateTimeEn(n.pay_by)}</b>.</>,
+        `Your gym needs more than ${plan}. Write to us before then.`,
+        'After that you can only view and download. Nothing is deleted.',
+      ],
+      primary: 'Write to us', secondary: 'Later',
+    },
+    ml: {
+      title: trial(n) ? 'ഫ്രീ ട്രയൽ കഴിഞ്ഞു' : 'പ്ലാൻ കഴിഞ്ഞു',
+      lines: [
+        last ? <><b>ഇന്നാണ് അവസാന ദിവസം.</b> ഇന്ന് {timeMl(n.pay_by)} വരെ ആപ്പ് ഉപയോഗിക്കാം.</>
+          : <><b>{dateTimeMl(n.pay_by)}</b> വരെ ആപ്പ് പഴയതുപോലെ ഉപയോഗിക്കാം.</>,
+        `നിങ്ങളുടെ ജിമ്മിന് ${plan} പോരാ. അതിനു മുമ്പ് ഞങ്ങൾക്ക് എഴുതൂ.`,
+        'അതു കഴിഞ്ഞാൽ കാണാനും ഡൗൺലോഡ് ചെയ്യാനും മാത്രമേ പറ്റൂ. ഒന്നും ഡിലീറ്റ് ആകില്ല.',
+      ],
+      primary: 'ഞങ്ങൾക്ക് എഴുതൂ', secondary: 'പിന്നീട്',
     },
   };
 }

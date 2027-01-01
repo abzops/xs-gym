@@ -41,6 +41,10 @@ const cards = (page) => page.evaluate(() => [...document.querySelectorAll('.plan
   // anything in the card that can be pressed or reached by Tab
   focusable: c.querySelectorAll('a[href], button:not([disabled]), input, select, textarea, [tabindex]:not([tabindex="-1"])').length,
   primary: !!c.querySelector('.btn.primary'),
+  // "Not available now" directly under the price; on phones nothing else below it but the price note space
+  naUnderPrice: !!c.querySelector('.plan-price + .plan-na'),
+  listShown: !!c.querySelector('.plan-feats') && getComputedStyle(c.querySelector('.plan-feats')).display !== 'none',
+  trialLine: !!c.querySelector('[data-testid="trial-only"]'),
 })));
 /** Text that runs out of its box or off the screen, inside the plan cards and the lines around them. */
 const cut = (page) => page.evaluate(() => {
@@ -66,9 +70,10 @@ for (const [size, w, h] of SIZES) for (const text of TEXT) {
     const c = await cards(page);
     ok(c.map((x) => `${x.name}:${x.grey ? 'grey' : 'open'}`).join() === 'Starter:open,Growth:grey,Pro:grey', `${tag} pricing: all three shown, Growth and Pro grey (${JSON.stringify(c)})`);
     ok(c[0].featured && c[0].recommended && c[0].primary, `${tag} pricing: Starter recommended with the main button`);
-    ok(c.slice(1).every((x) => x.na === NA.en && x.focusable === 0 && !x.recommended), `${tag} pricing: Growth and Pro say "${NA.en}", nothing to press or reach`);
+    ok(c.slice(1).every((x) => x.na === NA.en && x.focusable === 0 && !x.recommended && x.naUnderPrice), `${tag} pricing: Growth and Pro say "${NA.en}" under the price, nothing to press or reach`);
+    ok(c.slice(1).every((x) => x.listShown === (w >= 720)), `${tag} pricing: grey cards show their list only from 720 px`);
     ok(await page.getByText(/Only Starter can be bought at the moment/).count() === 1, `${tag} pricing: "Can I change plans?" fits`);
-    ok(await page.getByText(/are not in Starter, the plan you can buy now/).count() === 1, `${tag} pricing: says what the trial has that Starter hasn't`);
+    ok(await page.getByText('After the trial you can choose Starter. Analytics, Enquiries and XS AI are only in the trial for now.').count() === 1, `${tag} pricing: the line under the cards`);
     const bad = await cut(page); ok(bad.length === 0, `${tag} pricing: ${bad.join('; ')}`);
     if (text !== 130) await shot(page, `${size}-${text}-pricing`);
     ok(errors.length === 0, `${tag} pricing errors: ${errors}`);
@@ -78,9 +83,13 @@ for (const [size, w, h] of SIZES) for (const text of TEXT) {
     await page.goto(`${home}/billing`); await page.locator('.plan-card').first().waitFor(); await page.waitForTimeout(300);
     const c = await cards(page);
     ok(c.map((x) => x.grey).join() === 'false,true,true', `${tag} ${lang} subscription: Growth and Pro grey`);
-    ok(c.slice(1).every((x) => x.na === NA[lang] && x.focusable === 0), `${tag} ${lang} subscription: "${NA[lang]}" and nothing to press`);
+    ok(c.slice(1).every((x) => x.na === NA[lang] && x.focusable === 0 && x.naUnderPrice), `${tag} ${lang} subscription: "${NA[lang]}" under the price and nothing to press`);
     ok(c[0].primary && c[0].featured, `${tag} ${lang} subscription: Starter has the main button`);
-    ok(await page.getByTestId('trial-only').count() === 1, `${tag} ${lang} subscription: trial line before paying`);
+    ok(c[0].trialLine && c.slice(1).every((x) => !x.trialLine), `${tag} ${lang} subscription: trial line in the Starter card, above the button`);
+    ok(await page.getByRole('heading', { name: lang === 'ml' ? 'പ്ലാനുകൾ' : 'Plans', exact: true }).count() === 1, `${tag} ${lang} subscription: heading "Plans"`);
+    const trialWords = lang === 'ml' ? 'Analytics, Enquiries, XS AI എന്നിവ ട്രയലിൽ മാത്രം. Starter-ൽ ഇവ ഇല്ല. ചേർത്ത വിവരങ്ങൾ ഡിലീറ്റ് ആകില്ല.'
+      : 'Only the trial has Analytics, Enquiries and XS AI. Starter does not have them. Nothing you entered is deleted.';
+    ok((await page.getByTestId('trial-only').innerText()) === trialWords, `${tag} ${lang} subscription: UI/UX's trial line`);
     // Tab through the page: focus never lands inside a grey card.
     let inGrey = false;
     for (let i = 0; i < 40; i++) { await page.keyboard.press('Tab');
@@ -90,7 +99,7 @@ for (const [size, w, h] of SIZES) for (const text of TEXT) {
     if (text !== 130) await shot(page, `${size}-${text}-${lang}-subscription`);
     if (size === 'phone') {
       await page.locator('.plan-go').first().click(); await page.locator('.pay-sheet').waitFor(); await page.waitForTimeout(300);
-      ok(await page.getByRole('dialog').getByTestId('trial-only').count() === 1, `${tag} ${lang} pay sheet: trial line before paying`);
+      ok(await page.getByRole('dialog').getByTestId('trial-only').count() === 0, `${tag} ${lang} pay sheet: the trial line is not repeated`);
       const sheetBad = await page.evaluate(() => { const d = document.querySelector('[role="dialog"]'); return d && d.scrollWidth > d.clientWidth + 1; });
       ok(!sheetBad, `${tag} ${lang} pay sheet too wide`);
       if (text !== 130) await shot(page, `${size}-${text}-${lang}-pay-sheet`);
@@ -117,8 +126,13 @@ for (const [k, usage] of [['201 members', { members: 201, staff: 1 }], ['3 staff
     await page.goto(`${home}/billing`); await page.locator('.plan-card').first().waitFor(); await page.waitForTimeout(300);
     const tag = `${k} ${lang} ${size} ${text}%`;
     ok(await page.locator('.plan-go').count() === 0, `${tag}: no pay button`);
-    const line = await page.getByTestId('bigger-gym').innerText().catch(() => '');
-    ok(line.includes(CONTACT), `${tag}: one line with the contact (${line})`);
+    ok(await page.getByTestId('trial-only').count() === 0, `${tag}: no trial line`);
+    const box = page.getByTestId('bigger-gym');
+    const line = (await box.innerText().catch(() => '')).replace(/\s+/g, ' ');
+    const title = lang === 'ml' ? 'നിങ്ങളുടെ ജിമ്മിന് Starter പോരാ' : 'Your gym needs more than Starter';
+    const over = usage.members > 200 ? (lang === 'ml' ? '201 സജീവ അംഗങ്ങൾ' : '201 active members') : (lang === 'ml' ? '3 സ്റ്റാഫ് ലോഗിൻ ഉണ്ട്' : 'You have 3 staff logins.');
+    ok(line.includes(title) && line.includes(over) && line.includes(CONTACT), `${tag}: the box names what is over and the address (${line})`);
+    ok(await box.getByRole('link').getAttribute('href') === `mailto:${CONTACT}`, `${tag}: "Write to us" opens the address`);
     const bad = await cut(page); ok(bad.length === 0, `${tag}: ${bad.join('; ')}`);
     if (text === 150 && size === 'phone') await shot(page, `bigger-${k.replace(/ /g, '-')}-${lang}`);
     await ctx.close();
@@ -132,9 +146,12 @@ for (const [k, usage] of [['201 members', { members: 201, staff: 1 }], ['3 staff
   ok(true, 'analytics: opens on Dues');
   await page.getByRole('button', { name: 'Overview' }).click();
   await page.getByTestId('not-available').waitFor();
-  ok(await page.getByRole('link', { name: 'See plans' }).count() === 0, 'analytics: no "See plans" dead end');
+  ok(await page.getByRole('link', { name: 'See plans' }).count() === 0 && await page.getByRole('link', { name: 'Go to Home' }).count() === 1, 'analytics: "Go to Home", no "See plans" dead end');
+  ok(await page.getByRole('heading', { name: 'Not available now' }).count() === 1, 'analytics: title "Not available now"');
+  ok((await page.getByTestId('not-available').innerText()).startsWith('Analytics is not in your plan, and it is not available now. Nothing you entered is deleted.'), 'analytics: UI/UX text');
   await page.goto(`${home}/enquiries`); await page.getByTestId('not-available').waitFor();
   ok(await page.getByRole('link', { name: 'See plans' }).count() === 0, 'enquiries: no "See plans" dead end');
+  ok((await page.getByTestId('not-available').innerText()).startsWith('Enquiries is not in your plan'), 'enquiries: UI/UX text');
   for (const [size, w, h] of SIZES) for (const text of TEXT) {
     await page.setViewportSize({ width: w, height: h });
     await page.evaluate((t) => { document.documentElement.style.fontSize = `${t}%`; }, text);
@@ -144,7 +161,34 @@ for (const [k, usage] of [['201 members', { members: 201, staff: 1 }], ['3 staff
   await shot(page, 'enquiries-starter');
   await ctx.close(); }
 
-// 5. Landing page headline.
+// 5. After the trial: popup price "Starter is ₹499 a month."; a bigger gym gets "write to us" in the popup,
+//    the line at the top and the black card. Both languages.
+const END = new Date(Date.now() - 3600_000).toISOString(), BY = new Date(Date.now() + 36 * 3600_000).toISOString();
+const ended = (usage) => ({ ...ENTITLEMENTS.trial, usage, trial_ends_at: END, extra_days: 2, today_ist: new Date().toISOString().slice(0, 10),
+  end_notice: { kind: 'trial', stage: 'pay_by', ends_at: END, days_left: null, pay_by: BY, extra_days: 2 } });
+for (const lang of ['en', 'ml']) {
+  { const { ctx, page } = await open(ended({ members: 20, staff: 1 }), { lang });
+    await page.goto(home); await page.locator('.end-dialog').waitFor(); await page.waitForTimeout(300);
+    const t = await page.locator('.end-dialog').innerText();
+    ok(lang === 'ml' ? t.includes('Starter: മാസം ₹499.') : t.includes('Starter is ₹499 a month.'), `${lang} popup: "Starter is ₹499 a month." (${t})`);
+    await ctx.close(); }
+  { const { ctx, page } = await open(ended({ members: 214, staff: 3 }), { lang });
+    await page.goto(home); await page.locator('.end-dialog').waitFor(); await page.waitForTimeout(300);
+    const t = await page.locator('.end-dialog').innerText();
+    ok(t.includes(lang === 'ml' ? 'നിങ്ങളുടെ ജിമ്മിന് Starter പോരാ. അതിനു മുമ്പ് ഞങ്ങൾക്ക് എഴുതൂ.' : 'Your gym needs more than Starter. Write to us before then.'), `${lang} popup, bigger gym: write to us`);
+    ok(t.includes(lang === 'ml' ? 'ഞങ്ങൾക്ക് എഴുതൂ' : 'Write to us'), `${lang} popup, bigger gym: button`);
+    await shot(page, `${lang}-popup-bigger`);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    const banner = page.getByTestId('end-banner');
+    ok((await banner.innerText()).includes(lang === 'ml' ? 'ട്രയൽ കഴിഞ്ഞു.' : 'Free trial ended. Write to us by'), `${lang} top line, bigger gym`);
+    ok(await banner.getByRole('link').getAttribute('href') === `mailto:${CONTACT}`, `${lang} top line opens the address`);
+    await page.goto(`${home}/billing`); await page.getByTestId('sub-card').waitFor();
+    ok((await page.getByTestId('sub-card').innerText()).includes(lang === 'ml' ? '-ന് മുമ്പ് ഞങ്ങൾക്ക് എഴുതൂ. അതുവരെ ആപ്പ് പഴയതുപോലെ ഉപയോഗിക്കാം.' : 'Until then the app works as usual.'), `${lang} black card, bigger gym`);
+    ok((await page.getByTestId('sub-card').innerText()).includes(lang === 'ml' ? 'ഞങ്ങൾക്ക് എഴുതൂ' : 'Write to us before'), `${lang} black card says write to us`);
+    await ctx.close(); }
+}
+
+// 6. Landing page headline.
 { const { ctx, page } = await open(ENTITLEMENTS.trial, { signedOut: true });
   await page.goto(baseUrl); await page.waitForTimeout(800);
   ok(await page.getByText('Check someone in before they reach the counter.').count() === 0, 'landing: old headline gone');

@@ -6,12 +6,16 @@
 import type { Lang } from '../../lib/lang';
 
 const en = {
-  // Starter only for now (1 Jan 2027). First version of the words, until UI/UX gives the final text.
+  // Starter only for now (1 Jan 2027): UI/UX, claude/xs-ai-screen-spec.md 6a.
   notAvailableNow: 'Not available now',
   notAvailableLabel: (plan: string) => `${plan}: not available now`,
-  biggerGym: (members: string, staff: number, contact: string) =>
-    `Your gym has more than Starter covers (${members} active members and ${staff} staff logins). Please write to us at ${contact} and we will help you.`,
-  trialOnly: (names: string[]) => `${names.join(', ')}: these were in your free trial and are not in Starter.`,
+  trialOnly: 'Only the trial has Analytics, Enquiries and XS AI. Starter does not have them. Nothing you entered is deleted.',
+  biggerTitle: (plan: string) => `Your gym needs more than ${plan}`,
+  biggerText: (plan: string, members: string, staff: number, over: { members: number | null; staff: number | null }) =>
+    `${plan} is for up to ${members} active members and ${staff} staff logins. You have ${[over.members !== null && `${over.members.toLocaleString('en-IN')} active members`, over.staff !== null && `${over.staff} staff logins`].filter(Boolean).join(' and ')}. Write to us and we will help you.`,
+  writeToUs: 'Write to us',
+  biggerCardEnded: (by: string) => `Write to us before ${by}. Until then the app works as usual.`,
+  biggerCardViewOnly: 'Your plan has ended. Write to us to add or change again. Nothing is deleted.',
   // plan cards
   billingPeriod: 'Billing period', monthlyTab: 'Monthly', yearlyTab: 'Yearly',
   yearlySave: (pct: number) => `Yearly · save ${pct}%`,
@@ -116,9 +120,13 @@ const mlNotice = (trial: boolean) => (trial ? 'ഫ്രീ ട്രയൽ' : '
 const ml: SubWords = {
   notAvailableNow: 'ഇപ്പോൾ ലഭ്യമല്ല',
   notAvailableLabel: (plan) => `${plan}: ഇപ്പോൾ ലഭ്യമല്ല`,
-  biggerGym: (members, staff, contact) =>
-    `നിങ്ങളുടെ ജിമ്മിന് Starter-ൽ ഉള്ളതിനേക്കാൾ കൂടുതൽ വേണം (${members} സജീവ അംഗങ്ങൾ, ${staff} സ്റ്റാഫ് ലോഗിൻ). ${contact}-ലേക്ക് എഴുതൂ, ഞങ്ങൾ സഹായിക്കാം.`,
-  trialOnly: (names) => `${names.join(', ')}: ഇവ ഫ്രീ ട്രയലിൽ ഉണ്ടായിരുന്നു, Starter-ൽ ഇല്ല.`,
+  trialOnly: 'Analytics, Enquiries, XS AI എന്നിവ ട്രയലിൽ മാത്രം. Starter-ൽ ഇവ ഇല്ല. ചേർത്ത വിവരങ്ങൾ ഡിലീറ്റ് ആകില്ല.',
+  biggerTitle: (plan) => `നിങ്ങളുടെ ജിമ്മിന് ${plan} പോരാ`,
+  biggerText: (plan, members, staff, over) =>
+    `${plan}-ൽ ${members} സജീവ അംഗങ്ങൾ വരെ, ${staff} സ്റ്റാഫ് ലോഗിൻ. നിങ്ങൾക്ക് ${[over.members !== null && `${over.members.toLocaleString('en-IN')} സജീവ അംഗങ്ങൾ`, over.staff !== null && `${over.staff} സ്റ്റാഫ് ലോഗിൻ`].filter(Boolean).join(', ')} ഉണ്ട്. ഞങ്ങൾക്ക് എഴുതൂ, ഞങ്ങൾ സഹായിക്കാം.`,
+  writeToUs: 'ഞങ്ങൾക്ക് എഴുതൂ',
+  biggerCardEnded: (by) => `${by}-ന് മുമ്പ് ഞങ്ങൾക്ക് എഴുതൂ. അതുവരെ ആപ്പ് പഴയതുപോലെ ഉപയോഗിക്കാം.`,
+  biggerCardViewOnly: 'പ്ലാൻ കഴിഞ്ഞു. തുടരാൻ ഞങ്ങൾക്ക് എഴുതൂ. ഒന്നും ഡിലീറ്റ് ആയിട്ടില്ല.',
   billingPeriod: 'കാലയളവ്', monthlyTab: 'മാസം', yearlyTab: 'വർഷം',
   yearlySave: (pct) => `വർഷം · ${pct}% ലാഭം`,
   perMonth: '/ മാസം', perYear: '/ വർഷം', notSold: 'ഇങ്ങനെ ലഭ്യമല്ല',

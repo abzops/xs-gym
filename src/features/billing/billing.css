@@ -10,13 +10,20 @@
 }
 .plan-card.featured { border-color: var(--ink); box-shadow: var(--elev-2, 0 8px 24px rgba(0,0,0,.08)); }
 .plan-card.current { outline: 2px solid var(--ok-vivid); outline-offset: -2px; }
-/* Shown but not for sale now: grey, no button (Starter only, 1 Jan 2027) */
-.plan-card.unavailable { background: var(--paper-2, #f4f4f2); box-shadow: none; }
-.plan-card.unavailable :is(h3, .amount, .tagline, .plan-feats, .plan-price-note, .per) { color: var(--graphite, #6b6b6b); }
-.plan-card.unavailable .plan-feats svg { opacity: .55; }
-.plan-fit { margin: 0; font-size: var(--t-sm, 0.9375rem); line-height: 1.5; overflow-wrap: anywhere; }
-.plan-na { margin: 0; min-height: 44px; display: flex; align-items: center; justify-content: center; text-align: center;
-  border: 1px dashed var(--hair, #d9d9d4); border-radius: 12px; padding: 0.5rem 0.75rem; color: var(--graphite, #6b6b6b); font-weight: 600; }
+/* Shown but not for sale now (spec 6a): grey card without shadow or transparency, no button.
+   "Not available now" is plain text right under the price; on phones only name, price and that line. */
+.plan-card.unavailable { background: var(--paper-2); border-color: var(--hair); box-shadow: none; }
+.plan-card.unavailable :is(h3, .amount, .per, .tagline, .plan-feats, .plan-feats li, .plan-price-note) { color: var(--graphite); }
+.plan-na { margin: 0; font-size: 1rem; font-weight: 600; color: var(--graphite); }
+@media (max-width: 719px) { .plan-card.unavailable :is(.tagline, .plan-feats, .plan-price-note, .provisional-pill) { display: none; } }
+/* The trial line, directly above Starter's button */
+.trial-only { margin: 0 0 0.5rem; font-size: min(0.9375rem, 5.6vw); line-height: 1.5; color: var(--graphite); }
+/* A gym bigger than Starter: in place of the button and the trial line */
+.bigger-gym { background: var(--paper-2); border-radius: 16px; padding: 0.875rem 1rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.bigger-gym p { margin: 0; font-size: min(1rem, 6vw); line-height: 1.5; overflow-wrap: break-word; }
+.bigger-gym .bigger-title { font-size: min(1.0625rem, 6.4vw); }
+.bigger-gym .bigger-write { min-height: 3rem; }
+.bigger-gym .bigger-address { text-align: center; color: var(--graphite); user-select: all; }
 .plan-card .plan-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .plan-card h3 { margin: 0; font-size: var(--t-lg); font-weight: 700; letter-spacing: -0.01em; }
 .plan-card .tagline { margin: 0; color: var(--graphite); font-size: var(--t-sm); min-height: 2.6em; }
