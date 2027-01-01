@@ -36,6 +36,11 @@ begin
   select id, gym_id, p_amount, 'recorded', 'test', 'admin' from public.saas_payments where id = p_pay;
   perform private.saas_refresh_refunds(p_pay);
 end $$;
+-- Periods (and their month anchors) that t.age has moved. Months are counted in India time from the anchor,
+-- so a period made or moved this way can be a few days longer or shorter than a real one (a "month" across
+-- February). The length check allows that only for these; real periods keep the strict check.
+create table t.aged_period (id uuid primary key);
+create table t.aged_anchor (gym_id uuid not null, anchor_at timestamptz not null, primary key (gym_id, anchor_at));
 -- Time passes for one gym: every date moves earlier (the periods move with the paid end).
 create function t.age(p_gym uuid, p_by interval) returns void language plpgsql security definer as $$
 begin
@@ -49,6 +54,8 @@ begin
   perform set_config('xs.period_sync', 'off', true);
   update public.saas_periods set starts_at = starts_at - p_by, ends_at = ends_at - p_by, anchor_at = anchor_at - p_by,
     closed_at = closed_at - p_by where gym_id = p_gym;
+  insert into t.aged_period select id from public.saas_periods where gym_id = p_gym on conflict do nothing;
+  insert into t.aged_anchor select distinct gym_id, anchor_at from public.saas_periods where gym_id = p_gym on conflict do nothing;
   update public.saas_payments set created_at = created_at - p_by, paid_at = paid_at - p_by, confirmed_at = confirmed_at - p_by,
     period_start = period_start - p_by, period_end = period_end - p_by where gym_id = p_gym;
 end $$;
@@ -56,7 +63,7 @@ end $$;
 -- The rules that must always hold for one gym. Raises with the gym and the rule when one breaks.
 create function t.check_gym(p_gym uuid, p_where text) returns int language plpgsql security definer as $$
 declare s public.gym_subscriptions; x public.saas_periods; prev public.saas_periods; v_n int := 0; v_te timestamptz;
-        v_in bigint; v_out bigint; v_rec bigint; v_borne bigint; v_ratio float8; v_cover uuid; v_plan uuid;
+        v_in bigint; v_out bigint; v_rec bigint; v_borne bigint; v_ratio float8; v_cover uuid; v_plan uuid; v_moved boolean; v_want float8;
 begin
   select * into s from public.gym_subscriptions where gym_id = p_gym;
   -- Credit moved by an upgrade is written on both sides: never counted twice, never lost.
@@ -78,14 +85,21 @@ begin
     if private.saas_value(x) < 0 then raise exception 'INVARIANT % [%]: negative value', p_gym, p_where; end if;
     if x.status = 'closed' and x.credit_out_paise > private.saas_value(x) then raise exception 'INVARIANT % [%]: gave % of %', p_gym, p_where, x.credit_out_paise, private.saas_value(x); end if;
   end loop;
-  -- Periods in use never overlap; each lasts for its value (a month is 28 to 31 days).
+  -- Periods in use never overlap; each lasts for its value within 10% (a month is 28 to 31 days);
+  -- a period moved by t.age within 3 days.
   for x in select * from public.saas_periods where gym_id = p_gym and status = 'active' order by starts_at, ends_at loop
     if prev.id is not null and x.starts_at < prev.ends_at - interval '1 second' then
       raise exception 'INVARIANT % [%]: periods overlap (% < %)', p_gym, p_where, x.starts_at, prev.ends_at;
     end if;
     if private.saas_value(x) > 0 and not x.hand_cut then
       v_ratio := extract(epoch from x.ends_at - x.starts_at) / (x.months * 30.44 * 86400 * private.saas_value(x)::float8 / x.list_paise);
-      if v_ratio < 0.9 or v_ratio > 1.1 then raise exception 'INVARIANT % [%]: length % for value %/%', p_gym, p_where, x.ends_at - x.starts_at, private.saas_value(x), x.list_paise; end if;
+      v_moved := exists (select 1 from t.aged_period a where a.id = x.id)
+              or exists (select 1 from t.aged_anchor a where a.gym_id = p_gym and a.anchor_at = x.anchor_at);
+      -- expected length: the calendar months from its start (India time), in proportion to its value
+      v_want := extract(epoch from ((x.starts_at at time zone 'Asia/Kolkata') + make_interval(months => x.months)) - (x.starts_at at time zone 'Asia/Kolkata'))
+                * private.saas_value(x)::float8 / x.list_paise;
+      if (v_ratio < 0.9 or v_ratio > 1.1)
+         and not (v_moved and abs(extract(epoch from x.ends_at - x.starts_at) - v_want) <= 3 * 86400) then raise exception 'INVARIANT % [%]: length % for value %/% (moved by t.age: %)', p_gym, p_where, x.ends_at - x.starts_at, private.saas_value(x), x.list_paise, v_moved; end if;
     end if;
     prev := x;
   end loop;
@@ -319,6 +333,14 @@ select t.refund((t.pp('xs2', 'b')).id, 49900);
 select t.eq(to_char((t.per('xs2', 'c')).starts_at at time zone 'Asia/Kolkata', 'DD Mon'), '15 Jan', 'small 2: after the middle refund the third starts 15 Jan');
 select t.eq(to_char((t.per('xs2', 'c')).ends_at at time zone 'Asia/Kolkata', 'DD Mon'), '15 Feb', 'small 2: and ends 15 Feb (a full month), not 18th');
 select t.check_gym(t.id('g_xs2'), 'small 2');
+-- The length check stays strict for real periods: 4 days too long is caught unless t.age moved the period.
+update public.saas_periods set ends_at = ends_at + interval '4 days' where id = (t.per('xs2', 'c')).id;
+select t.fails($$select t.check_gym(t.id('g_xs2'), 'x')$$, 'length', 'length check: a real period 4 days too long is caught');
+insert into t.aged_period values ((t.per('xs2', 'c')).id);
+select t.fails($$select t.check_gym(t.id('g_xs2'), 'x')$$, 'length', 'length check: more than 3 days is caught for a moved period too');
+update public.saas_periods set ends_at = ends_at - interval '4 days' where id = (t.per('xs2', 'c')).id;
+delete from t.aged_period where id = (t.per('xs2', 'c')).id;
+select t.check_gym(t.id('g_xs2'), 'small 2, back as it was');
 -- Small 3. An upgrade whose message is late, with another payment in between, starts as shown.
 select t.gym('xs3'); select t.paid_period('xs3', 'starter', 'monthly', now() - interval '4 days', private.saas_add_months(now() - interval '4 days', 1));
 select t.plink('xs3', 'u', 'pro', 'monthly') as s3q \gset
