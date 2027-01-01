@@ -31,6 +31,8 @@ const ok = (c, m) => { checks++; if (!c) { fails++; console.log('FAIL ' + m); } 
 async function page(ent, lang, path) {
   state.entitlements = ent;
   const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } });
+  // The page's clock is the same day as the server's fixtures (TODAY), whatever day the test runs.
+  await ctx.clock.setFixedTime(new Date(`${TODAY}T12:00:00+05:30`));
   await ctx.addInitScript((l) => { localStorage.setItem('xs-lang', l); }, lang);
   await mockApi(ctx);
   const p = await ctx.newPage();

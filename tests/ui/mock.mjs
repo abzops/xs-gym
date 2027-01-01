@@ -112,7 +112,7 @@ export function body(url) {
   if (p.includes('/rpc/dashboard_summary')) return { today: '2026-11-05', timezone: 'Asia/Kolkata', active_members: 128, in_grace: 6, expiring_today: 2,
     expiring_7_days: 14, expiring_30_days: 41, expired_last_30_days: 9, new_members_month: 12,
     financial: { collections_today: 1850000, collections_month: 21450000, cash_today: 1100000, upi_today: 750000, other_today: 0, reversals_today: 0,
-      reversals_month: 100000, expenses_today: 50000, expenses_month: 4200000, dues_total: 2350000, members_with_dues: 17 } };
+      reversals_month: 100000, expenses_today: 50000, expenses_month: 4200000, dues_total: state.bigDues ? 12350000 : 2350000, members_with_dues: 17 } };
   if (p.includes('/rpc/gym_analytics')) return analytics;
   if (p.endsWith('/enquiries')) return enquiries;
   if (p.includes('/rpc/daily_report')) return Array.from({ length: 5 }, (_, i) => ({ day: `2026-11-0${5 - i}`, collections_paise: 1850000 - i * 100000,

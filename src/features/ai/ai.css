@@ -145,3 +145,14 @@
 @media (prefers-reduced-motion: reduce) {
   .xsai-msg, .xsai-dots i, .xsai-wave i, .xsai-spin { animation: none !important; }
 }
+
+/* "Not answering now": a calm line, not an error (spec 6 and 7a; QA, 1 Jan) */
+.xsai-msg.calm .xsai-bubble { background: var(--paper-2); color: var(--ink); border: 1px solid var(--hair); }
+/* The XS AI limit card, in place of the field and mic (spec 7a). Not red. */
+.xsai-limit { margin: 0.5rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom, 0px)); padding: 0.875rem 1rem; display: flex; flex-direction: column; gap: 0.5rem;
+  background: var(--paper-2); border: 1px solid var(--hair); border-radius: 20px; color: var(--ink); }
+.xsai-limit p { margin: 0; overflow-wrap: anywhere; }
+.xsai-limit-title { display: flex; align-items: flex-start; gap: 0.5rem; font-size: min(1.0625rem, 6.4vw); line-height: 1.45; }
+.xsai-limit-title svg { width: 1.25em; height: 1.25em; flex: none; margin-top: 0.1em; color: var(--graphite); }
+.xsai-limit-text { font-size: min(1rem, 6vw); line-height: 1.5; }
+.xsai-limit-ok { min-height: 48px; }

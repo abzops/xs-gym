@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import {
   Archive, ArrowUp, Ban, CalendarPlus, CalendarX, Check, ClipboardList, Inbox, Mic, Plus, ReceiptIndianRupee,
-  RotateCcw, Settings, Sparkles, Undo2, UserCog, UserPen, UserPlus, Wallet, X, type LucideIcon,
+  Clock, RotateCcw, Settings, Sparkles, Undo2, UserCog, UserPen, UserPlus, Wallet, X, type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useNavigate } from 'react-router';
@@ -17,12 +17,26 @@ type Pending = { id: string; tool: string; args: Record<string, unknown>; title:
 type Action = { tool: string; ok: boolean; summary: string; summaryMl?: string; undo?: { rpc: string; args: Record<string, unknown> }; undone?: boolean };
 type Turn = {
   id: string; role: 'user' | 'assistant'; text: string;
-  voice?: boolean; listening?: boolean; tone?: 'bad';
+  voice?: boolean; listening?: boolean; tone?: 'bad' | 'calm';
   pending?: Pending[]; decision?: 'waiting' | 'running' | 'done' | 'cancelled';
   actions?: Action[];
 };
 type AgentReply = { reply?: string; heard?: string; pending?: Pending[]; actions?: Action[]; navigate?: string; changed?: string[] };
 type MicState = 'idle' | 'starting' | 'recording';
+/** The XS AI limit card (spec 7a). Words and time come from the server, in the language of the request. */
+type Limit = { kind: string; retry_at: string; title: string; text: string; time: string };
+/** An XS AI answer that is not a fault: the limit (a card) or "not answering now" (a calm line). */
+class AgentNotice extends Error {
+  limit?: Limit; calm: boolean;
+  constructor(message: string, limit?: Limit) { super(message); this.limit = limit; this.calm = true; }
+}
+const limitKey = (gymId: string) => `xs-ai-limit:${gymId}`;
+function savedLimit(gymId: string): Limit | null {
+  try {
+    const l = JSON.parse(localStorage.getItem(limitKey(gymId)) ?? 'null') as Limit | null;
+    return l && Date.parse(l.retry_at) > Date.now() ? l : null;
+  } catch { return null; }
+}
 
 const ICONS: Record<string, LucideIcon> = {
   record_payment: Wallet, sell_plan: CalendarPlus, add_member: UserPlus, update_member: UserPen,
@@ -48,7 +62,10 @@ async function callAgent(body: Record<string, unknown>): Promise<AgentReply> {
   const { data, error } = await supabase.functions.invoke('xs-ai', { body });
   if (error) {
     let msg = errorMessage(error);
-    try { const b = await (error as { context?: Response }).context?.json(); if (b?.error) msg = b.error; } catch { /* not JSON */ }
+    let body: { error?: string; limit?: Limit; notice?: string } | null = null;
+    try { body = await (error as { context?: Response }).context?.json(); if (body?.error) msg = body.error; } catch { /* not JSON */ }
+    if (body?.limit) throw new AgentNotice(msg, body.limit);
+    if (body?.notice === 'unavailable') throw new AgentNotice(msg);
     throw new Error(msg);
   }
   return (data ?? {}) as AgentReply;
@@ -68,6 +85,19 @@ export function XsAiPanel({ onClose }: { onClose: () => void }) {
   const [mic, setMic] = useState<MicState>('idle');
   const [seconds, setSeconds] = useState(0);
   const t = T[lang];
+  // Over a limit: the card stands in place of the field until the time comes, also after closing and opening again.
+  const [limit, setLimitState] = useState<Limit | null>(() => savedLimit(gym.id));
+  const setLimit = (l: Limit | null) => {
+    setLimitState(l);
+    try { if (l) localStorage.setItem(limitKey(gym.id), JSON.stringify(l)); else localStorage.removeItem(limitKey(gym.id)); } catch { /* private mode */ }
+  };
+  useEffect(() => {
+    if (!limit) return;
+    const wait = Date.parse(limit.retry_at) - Date.now();
+    const timer = setTimeout(() => setLimit(null), Math.max(0, Math.min(wait, 2 ** 31 - 1)));
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [limit]);
 
   const turnsRef = useRef(turns); turnsRef.current = turns;
   const history = useRef<{ role: 'user' | 'assistant'; content: string }[]>([]);
@@ -79,7 +109,8 @@ export function XsAiPanel({ onClose }: { onClose: () => void }) {
   const input = useRef<HTMLInputElement>(null);
   const undoBusy = useRef(new Set<string>());
 
-  useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' }); }, [turns, busy]);
+  // (also when the limit card appears, so a waiting card's buttons stay in view above it)
+  useEffect(() => { log.current?.scrollTo({ top: log.current.scrollHeight, behavior: 'smooth' }); }, [turns, busy, limit]);
   useEffect(() => {
     if (mic !== 'recording') { setSeconds(0); return; }
     const started = Date.now();
@@ -106,6 +137,8 @@ export function XsAiPanel({ onClose }: { onClose: () => void }) {
   }
   function fail(error: unknown) {
     if (closing.current) return;
+    if (error instanceof AgentNotice && error.limit) { setLimit(error.limit); return; }
+    if (error instanceof AgentNotice) { push({ id: uid(), role: 'assistant', text: error.message, tone: 'calm' }); return; }
     push({ id: uid(), role: 'assistant', text: error instanceof Error ? error.message : String(error), tone: 'bad' });
   }
 
@@ -262,7 +295,7 @@ export function XsAiPanel({ onClose }: { onClose: () => void }) {
           )}
 
           {turns.map((turn) => (
-            <div key={turn.id} className={`xsai-msg ${turn.role}${turn.tone ? ' bad' : ''}`}>
+            <div key={turn.id} className={`xsai-msg ${turn.role}${turn.tone ? ` ${turn.tone}` : ''}`}>
               {(turn.text || turn.listening) && (
                 <div className={'xsai-bubble' + (turn.listening ? ' is-listening' : '')}>
                   {turn.voice && <Mic size={13} className="xsai-voice-tag" aria-label="Voice" />}
@@ -310,7 +343,18 @@ export function XsAiPanel({ onClose }: { onClose: () => void }) {
           )}
         </div>
 
-        {recording || mic === 'starting' ? (
+        {limit ? (
+          // In place of the field and mic. Calm, not red (spec 7a). A card that waits for an answer stays usable above it.
+          <div className="xsai-limit" role="status" data-testid="xsai-limit" data-kind={limit.kind}>
+            <p className="xsai-limit-title"><Clock aria-hidden /> <strong>{limit.title}</strong></p>
+            <p className="xsai-limit-text">{limit.text.split('{time}').map((part, i) => (
+              <span key={i}>{i > 0 && <strong>{limit.time}</strong>}{part}</span>
+            ))}</p>
+            {!turns.some((x) => x.decision === 'waiting') && (
+              <button type="button" className="btn block xsai-limit-ok" onClick={onClose}>{lang === 'ml' ? 'ശരി' : 'OK'}</button>
+            )}
+          </div>
+        ) : recording || mic === 'starting' ? (
           <div className="xsai-recbar" ref={meter} role="status">
             <button type="button" className="xsai-rec-cancel" onClick={cancelMic} aria-label="Cancel recording"><X size={20} /></button>
             <div className="xsai-rec-mid">

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { countFailedText, limitText, nameSkeleton, runAgent, tidy, type AgentEnv } from '../../supabase/functions/xs-ai/agent';
+import { countFailedText, limitCard, limitTime, nameSkeleton, runAgent, tidy, type AgentEnv } from '../../supabase/functions/xs-ai/agent';
 
 // A fake Supabase + fake model. Every database write goes through /rpc/<name>,
 // so `rpcCalls` shows exactly what would have changed.
@@ -191,14 +191,31 @@ describe('XS AI approval flow', () => {
   it('stops at a limit before the AI is asked, and says when to ask again', async () => {
     const h = harness({ take: { ok: false, scope: 'person', period: 'hour', limit: 40, retry_at: '2026-11-14T11:00:00Z' } });
     await expect(runAgent({ gym_id: GYM, messages: [{ role: 'user', content: 'how is Rahul doing?' }] }, h.env))
-      .rejects.toMatchObject({ status: 429, message: 'You have reached your XS AI limit for this hour. You can ask again at 4:30 pm. Everything else in the app works as usual.' });
+      .rejects.toMatchObject({ status: 429, message: expect.stringMatching(/^XS AI limit reached for this hour\. Your last message was not done\. You can ask again (tomorrow )?at \d+:\d\d [ap]m\./), details: { limit: { kind: 'person_hour', retry_at: '2026-11-14T11:00:00Z' } } });
     expect(h.modelCalls).toHaveLength(0);
     expect(h.rpcCalls).toHaveLength(0);
   });
 
-  it('says the limit in the chosen language, for the gym and for the day', () => {
-    expect(limitText({ scope: 'gym', period: 'day', retry_at: '2026-11-14T18:30:00Z' }, 'en', 'Asia/Kolkata')).toBe('This gym has reached its XS AI limit for today. You can ask again tomorrow. Everything else in the app works as usual.');
-    expect(limitText({ scope: 'person', period: 'hour', retry_at: '2026-11-14T11:00:00Z' }, 'ml', 'Asia/Kolkata')).toBe('നിങ്ങളുടെ ഈ മണിക്കൂറിലെ XS AI പരിധി കഴിഞ്ഞു. 4:30 pm-ന് വീണ്ടും ചോദിക്കാം. ആപ്പിലെ മറ്റെല്ലാം സാധാരണപോലെ ഉപയോഗിക്കാം.');
+  it('uses the words of the limit card, in both languages (spec 7a)', () => {
+    const now = new Date('2026-11-14T10:00:00Z');   // 3:30 pm in India
+    expect(limitCard({ scope: 'gym', period: 'day', retry_at: '2026-11-14T18:30:00Z' }, 'en', 'Asia/Kolkata', now).sentence)
+      .toBe("Your gym has reached today's XS AI limit. Your last message was not done. You can ask again tomorrow. Everything else in the app works as usual.");
+    expect(limitCard({ scope: 'person', period: 'hour', retry_at: '2026-11-14T11:00:00Z' }, 'ml', 'Asia/Kolkata', now).sentence)
+      .toBe('ഈ മണിക്കൂറിലെ XS AI പരിധി കഴിഞ്ഞു. അവസാനം പറഞ്ഞത് ചെയ്തിട്ടില്ല. വൈകുന്നേരം 4:30 മുതൽ വീണ്ടും ചോദിക്കാം. ആപ്പിലെ ബാക്കിയെല്ലാം സാധാരണ പോലെ ഉപയോഗിക്കാം.');
+    expect(limitCard({ scope: 'person', period: 'day' }, 'en', 'Asia/Kolkata', now).kind).toBe('person_day');
+    expect(limitCard({ scope: 'gym', period: 'hour' }, 'ml', 'Asia/Kolkata', now).title).toBe('ജിമ്മിന്റെ ഈ മണിക്കൂറിലെ XS AI പരിധി കഴിഞ്ഞു');
+  });
+
+  it('says the time in India time, rounded up to 5 minutes, with the part of the day in Malayalam', () => {
+    const now = new Date('2026-11-14T03:00:00Z');   // 8:30 am
+    expect(limitTime('2026-11-14T10:47:10Z', 'en', 'Asia/Kolkata', now)).toBe('at 4:20 pm');
+    expect(limitTime('2026-11-14T10:47:10Z', 'ml', 'Asia/Kolkata', now)).toBe('വൈകുന്നേരം 4:20 മുതൽ');
+    expect(limitTime('2026-11-15T03:41:00Z', 'en', 'Asia/Kolkata', now)).toBe('tomorrow at 9:15 am');
+    expect(limitTime('2026-11-15T03:41:00Z', 'ml', 'Asia/Kolkata', now)).toBe('നാളെ രാവിലെ 9:15 മുതൽ');
+    expect(limitTime('2026-11-14T18:30:00Z', 'ml', 'Asia/Kolkata', now)).toBe('നാളെ');
+    expect(limitTime('2026-11-14T07:00:00Z', 'ml', 'Asia/Kolkata', now)).toBe('ഉച്ചയ്ക്ക് 12:30 മുതൽ');
+    expect(limitTime('2026-11-14T15:30:00Z', 'ml', 'Asia/Kolkata', now)).toBe('രാത്രി 9:00 മുതൽ');
+    expect(limitTime('2026-11-14T22:30:00Z', 'ml', 'Asia/Kolkata', now)).toBe('നാളെ രാവിലെ 4:00 മുതൽ');
   });
 
   const OVER = { ok: false, scope: 'gym', period: 'day', limit: 600, retry_at: '2026-11-14T18:30:00Z' };

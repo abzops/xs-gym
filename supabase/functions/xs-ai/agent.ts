@@ -76,7 +76,9 @@ type Tool = ReadTool | WriteTool;
 // ---------- helpers ----------
 class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) { super(message); this.status = status; }
+  /** Extra fields sent with the error (the XS AI limit card). */
+  details?: Record<string, unknown>;
+  constructor(message: string, status: number, details?: Record<string, unknown>) { super(message); this.status = status; this.details = details; }
 }
 const str = (v: unknown, max = 200) => (typeof v === 'string' ? v.trim().slice(0, max) : v == null ? '' : String(v).slice(0, max));
 const isUuid = (v: unknown): v is string => typeof v === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
@@ -876,27 +878,50 @@ async function loadContext(req: AgentRequest, env: AgentEnv, f: typeof fetch): P
 
 // XS AI use is counted in the database per person and per gym, per hour and per day.
 // (Approving a card is not counted: the request that made the card was.)
-// Words are a first version until the final text from design.
-export function limitText(r: { scope?: unknown; period?: unknown; retry_at?: unknown }, lang: 'en' | 'ml', timeZone: string): string {
-  const at = typeof r.retry_at === 'string' ? new Date(r.retry_at) : null;
-  const time = at && !Number.isNaN(at.getTime())
-    ? new Intl.DateTimeFormat('en-IN', { hour: 'numeric', minute: '2-digit', timeZone }).format(at).replace(/\s?([ap])m$/i, (_, x: string) => ` ${x.toLowerCase()}m`)
-    : '';
-  const gym = r.scope === 'gym', day = r.period === 'day';
+// Words: UI/UX, claude/xs-ai-screen-spec.md 7a ("You have reached today's XS AI limit").
+export type LimitKind = 'person_hour' | 'person_day' | 'gym_hour' | 'gym_day';
+const LIMIT_TITLES: Record<LimitKind, { en: string; ml: string }> = {
+  person_day: { en: "Today's XS AI limit is reached", ml: 'ഇന്നത്തെ XS AI പരിധി കഴിഞ്ഞു' },
+  person_hour: { en: 'XS AI limit reached for this hour', ml: 'ഈ മണിക്കൂറിലെ XS AI പരിധി കഴിഞ്ഞു' },
+  gym_day: { en: "Your gym has reached today's XS AI limit", ml: 'ജിമ്മിന്റെ ഇന്നത്തെ XS AI പരിധി കഴിഞ്ഞു' },
+  gym_hour: { en: 'Your gym has reached the XS AI limit for this hour', ml: 'ജിമ്മിന്റെ ഈ മണിക്കൂറിലെ XS AI പരിധി കഴിഞ്ഞു' },
+};
+const LIMIT_TEXT = {
+  en: 'Your last message was not done. You can ask again {time}. Everything else in the app works as usual.',
+  ml: 'അവസാനം പറഞ്ഞത് ചെയ്തിട്ടില്ല. {time} വീണ്ടും ചോദിക്കാം. ആപ്പിലെ ബാക്കിയെല്ലാം സാധാരണ പോലെ ഉപയോഗിക്കാം.',
+};
+/** When XS AI is free again, in the gym's time, rounded up to the next 5 minutes so nobody comes back too early. */
+export function limitTime(retryAt: string, lang: 'en' | 'ml', timeZone: string, now = new Date()): string {
+  const at = new Date(retryAt);
+  if (Number.isNaN(at.getTime())) return lang === 'ml' ? 'കുറച്ച് കഴിഞ്ഞ്' : 'a little later';
+  const up = new Date(Math.ceil(at.getTime() / 300_000) * 300_000);
+  const parts = (d: Date) => Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(d).map((p) => [p.type, p.value]));
+  const p = parts(up), n = parts(now);
+  const day = (x: Record<string, string>) => Date.UTC(+x.year, +x.month - 1, +x.day);
+  const tomorrow = (day(p) - day(n)) / 86_400_000 >= 1;
+  const h = +p.hour, m = p.minute;
+  if (tomorrow && h === 0 && m === '00') return lang === 'ml' ? 'നാളെ' : 'tomorrow';   // the count starts again at midnight
+  const h12 = h % 12 || 12;
   if (lang === 'ml') {
-    const who = gym ? 'ഈ ജിമ്മിന്റെ' : 'നിങ്ങളുടെ';
-    const when = day ? 'നാളെ' : time ? `${time}-ന്` : 'കുറച്ച് കഴിഞ്ഞ്';
-    return `${who} ${day ? 'ഇന്നത്തെ' : 'ഈ മണിക്കൂറിലെ'} XS AI പരിധി കഴിഞ്ഞു. ${when} വീണ്ടും ചോദിക്കാം. ആപ്പിലെ മറ്റെല്ലാം സാധാരണപോലെ ഉപയോഗിക്കാം.`;
+    const part = h >= 4 && h < 12 ? 'രാവിലെ' : h >= 12 && h < 15 ? 'ഉച്ചയ്ക്ക്' : h >= 15 && h < 19 ? 'വൈകുന്നേരം' : 'രാത്രി';
+    return `${tomorrow ? 'നാളെ ' : ''}${part} ${h12}:${m} മുതൽ`;
   }
-  const who = gym ? "This gym has reached its" : "You have reached your";
-  const when = day ? 'tomorrow' : time ? `at ${time}` : 'a little later';
-  return `${who} XS AI limit for ${day ? 'today' : 'this hour'}. You can ask again ${when}. Everything else in the app works as usual.`;
+  return `${tomorrow ? 'tomorrow ' : ''}at ${h12}:${m} ${h < 12 ? 'am' : 'pm'}`;
 }
-
+/** The limit card: which limit, when free, title and text (with {time}), and the whole sentence for an older app. */
+export function limitCard(r: { scope?: unknown; period?: unknown; retry_at?: unknown }, lang: 'en' | 'ml', timeZone: string, now = new Date()) {
+  const kind = `${r.scope === 'gym' ? 'gym' : 'person'}_${r.period === 'day' ? 'day' : 'hour'}` as LimitKind;
+  const retry_at = typeof r.retry_at === 'string' ? r.retry_at : '';
+  const time = limitTime(retry_at, lang, timeZone, now);
+  const title = LIMIT_TITLES[kind][lang], text = LIMIT_TEXT[lang];
+  return { kind, retry_at, title, text, time, sentence: `${title}. ${text.replace('{time}', time)}` };
+}
+/** Counting is unavailable: section 6 of the spec, without "Try again". */
 export function countFailedText(lang: 'en' | 'ml'): string {
   return lang === 'ml'
-    ? 'XS AI-ക്ക് ഇപ്പോൾ മറുപടി നൽകാനാകുന്നില്ല. കുറച്ച് കഴിഞ്ഞ് വീണ്ടും ശ്രമിക്കുക. ആപ്പിലെ മറ്റെല്ലാം സാധാരണപോലെ ഉപയോഗിക്കാം.'
-    : "XS AI can't answer right now. Please try again in a few minutes. Everything else in the app works as usual.";
+    ? 'XS AI ഇപ്പോൾ മറുപടി തരുന്നില്ല. ഒന്നും സേവ് ആയിട്ടില്ല. ആപ്പിലെ ബട്ടണുകൾ ഉപയോഗിക്കാം.'
+    : 'XS AI is not answering now. Nothing was saved. You can use the buttons in the app.';
 }
 
 async function takeOne(ctx: Ctx, lang: 'en' | 'ml'): Promise<void> {
@@ -907,9 +932,12 @@ async function takeOne(ctx: Ctx, lang: 'en' | 'ml'): Promise<void> {
     if (e instanceof ApiError && e.status === 404) return;
     // Any other failure: a short message for the person; the details only in the log.
     console.error('xs-ai count', e instanceof ApiError ? e.status : '', e instanceof Error ? e.message : e);
-    throw new ApiError(countFailedText(lang), 503);
+    throw new ApiError(countFailedText(lang), 503, { notice: 'unavailable' });
   }
-  if (r && r.ok === false) throw new ApiError(limitText(r, lang, ctx.gym.timezone), 429);
+  if (r && r.ok === false) {
+    const card = limitCard(r, lang, ctx.gym.timezone);
+    throw new ApiError(card.sentence, 429, { limit: { kind: card.kind, retry_at: card.retry_at, title: card.title, text: card.text, time: card.time } });
+  }
 }
 
 const toolByName = new Map(TOOLS.map((t) => [t.name, t]));

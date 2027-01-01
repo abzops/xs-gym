@@ -123,6 +123,6 @@ Deno.serve(async (req) => {
   } catch (e) {
     const status = e instanceof ApiError ? e.status : 500;
     console.error('xs-ai', status, e instanceof Error ? e.message : e);
-    return json(status, { error: e instanceof ApiError ? e.message : 'XS AI ran into a problem. Please try again.' });
+    return json(status, { error: e instanceof ApiError ? e.message : 'XS AI ran into a problem. Please try again.', ...(e instanceof ApiError ? e.details : undefined) });
   }
 });

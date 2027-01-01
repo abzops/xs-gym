@@ -61,6 +61,8 @@ jobs:
           node tests/ui/xs-ai.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/"
           mkdir -p /tmp/xs-ai-screens/xs-ai-place
           node tests/ui/xs-ai-place.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/xs-ai-place
+          mkdir -p /tmp/xs-ai-screens/xs-ai-limit
+          node --experimental-strip-types tests/ui/xs-ai-limit.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/xs-ai-limit
           mkdir -p /tmp/xs-ai-screens/billing
           node tests/ui/billing.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/billing
           for size in phone tablet laptop; do ONLY=$size node tests/ui/end-notice.mjs "$(pwd)/node_modules/playwright/index.js" "http://127.0.0.1:4173/xs-gym/" /tmp/xs-ai-screens/end-notice; done
