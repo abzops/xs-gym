@@ -117,6 +117,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v6
+      - name: Clock for the older money tests (libfaketime)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq faketime
       - name: Migrations and database tests on PostgreSQL 16
         run: bash tests/db/run.sh
       - name: Subscription migration upgrade, rollback and re-upgrade on pilot-shaped data

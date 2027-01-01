@@ -13,19 +13,24 @@ members[0].full_name = 'Muhammed Abdul Rahiman Kunhikannan Puthenveettil';
 members[1].full_name = 'Sreelakshmi Venugopalan Nair Thiruvananthapuram';
 
 const sizes = (process.env.SIZES ?? 'phone,tablet').split(',').map((n) => ({ phone: [360, 740], tablet: [820, 1180], laptop: [1366, 800] }[n] && [n, ...{ phone: [360, 740], tablet: [820, 1180], laptop: [1366, 800] }[n]]));
-const screens = [['member', `/members/${members[0].id}`], ['members', '/members'], ['enquiries', '/enquiries'], ['analytics', '/analytics'], ['expenses-add', '/expenses?new=1'], ['payments', '/payments'], ['receipt', '/receipts/py1'], ['sub-receipt', '/billing/invoice/inv1'],
+// Home also with a long dues amount (₹1,23,500), which made it too wide at 130% (QA, 1 Jan).
+const screens = [['dashboard-big-dues', '?dues=big'], ['member', `/members/${members[0].id}`], ['members', '/members'], ['enquiries', '/enquiries'], ['analytics', '/analytics'], ['expenses-add', '/expenses?new=1'], ['payments', '/payments'], ['receipt', '/receipts/py1'], ['sub-receipt', '/billing/invoice/inv1'],
   ['expenses', '/expenses'], ['settings', '/settings'], ['billing', '/billing'], ['dashboard', '']];
 
 const browser = await chromium.launch();
 let fails = 0, checks = 0;
-for (const [size, w, h] of sizes) for (const big of [false, true]) for (const lang of ['en', 'ml']) {
+// Text at 100, 130 and 150% (QA, 1 Jan: Home was 12 px too wide at 150%); TEXT=100,130 to run fewer.
+const TEXT = (process.env.TEXT ?? '100,130,150').split(',').map(Number);
+for (const [size, w, h] of sizes) for (const pct of TEXT) for (const lang of ['en', 'ml']) {
+  const big = pct !== 100, tsize = pct === 100 ? 'normal' : pct === 130 ? 'large' : `text${pct}`;
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, bypassCSP: true });
   await ctx.addInitScript((l) => localStorage.setItem('xs-lang', l), lang);
   await mockApi(ctx);
   for (const [name, path] of screens) {
     const page = await ctx.newPage();
-    await page.goto(`${baseUrl}g/${gym.slug}${path}`, { waitUntil: 'networkidle' });
-    if (big) await page.addStyleTag({ content: 'html{font-size:130%!important}' });
+    state.bigDues = name === 'dashboard-big-dues';
+    await page.goto(`${baseUrl}g/${gym.slug}${path.startsWith('?') ? '' : path}`, { waitUntil: 'networkidle' });
+    if (big) await page.addStyleTag({ content: `html{font-size:${pct}%!important}` });
     await page.waitForTimeout(250);
     const r = await page.evaluate(() => {
       const wide = document.documentElement.scrollWidth - document.documentElement.clientWidth;
@@ -67,8 +72,8 @@ for (const [size, w, h] of sizes) for (const big of [false, true]) for (const la
     checks++;
     const ok = r.wide <= 0 && !r.cut.length && !r.heads.length;
     if (!ok) fails++;
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${size} ${big ? 'large' : 'normal'} ${lang} ${name}${r.wide > 0 ? ` page ${r.wide}px too wide` : ''}${r.heads.length ? ' ' + r.heads.join() : ''}${r.cut.length ? '\n       ' + r.cut.join('\n       ') : ''}`);
-    await page.screenshot({ path: `${outDir}/${size}-${big ? 'large' : 'normal'}-${lang}-${name}.png`, fullPage: true });
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${size} ${tsize} ${lang} ${name}${r.wide > 0 ? ` page ${r.wide}px too wide` : ''}${r.heads.length ? ' ' + r.heads.join() : ''}${r.cut.length ? '\n       ' + r.cut.join('\n       ') : ''}`);
+    await page.screenshot({ path: `${outDir}/${size}-${tsize}-${lang}-${name}.png`, fullPage: true });
     await page.close();
   }
   await ctx.close();

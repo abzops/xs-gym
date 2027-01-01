@@ -34,13 +34,14 @@
 .legend b { color: #F6F6F4; font-weight: 600; }
 
 /* Stat tiles (Health-style) */
-.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+/* minmax(0, …): a long amount or large text can't push the page wider than the phone (QA, 1 Jan) */
+.stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .stat { display: grid; gap: 2px; padding: 14px 16px 16px; border-radius: 18px; background: var(--paper); text-decoration: none; color: var(--ink);
   transition: transform 120ms var(--ease-out), background-color 100ms ease; }
 .stat:active { transform: scale(0.97); }
 @media (hover: hover) and (pointer: fine) { .stat:hover { background: var(--paper-2); } }
 .st-label { display: flex; align-items: center; gap: 6px; color: var(--graphite); font-size: var(--t-sm); font-weight: 600; margin-bottom: 4px; }
-.st-value { font-size: 1.875rem; font-weight: 600; letter-spacing: -0.04em; line-height: 1.1; }
+.st-value { font-size: min(1.875rem, 8.3vw); font-weight: 600; letter-spacing: -0.04em; line-height: 1.1; }
 .st-value.due { color: var(--bad); }
 .st-label .tone-warn { color: var(--warn-vivid); }
 .st-label .tone-bad { color: var(--bad-vivid); }
@@ -69,7 +70,8 @@
 /* Tablet portrait: room for bigger type, stats in a row of four */
 @media (min-width: 720px) {
   .dash { gap: 26px; }
-  .stats { grid-template-columns: repeat(4, 1fr); }
+  .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .st-value { font-size: min(1.875rem, 3.6vw); }
   .quick { grid-template-columns: repeat(4, 96px); justify-content: start; gap: 12px; }
 }
 
@@ -88,7 +90,7 @@
   .hero-card { grid-area: hero; padding: 24px 26px; min-height: 100%; display: flex; flex-direction: column; }
   .hero-card .paybar { margin-top: auto; }
   .hc-value { font-size: 3.5rem; }
-  .stats { grid-area: stats; grid-template-columns: 1fr 1fr; }
+  .stats { grid-area: stats; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .month { grid-area: month; }
   .recent { grid-area: recent; }
   .dash-head h1 { font-size: 2.5rem; }
