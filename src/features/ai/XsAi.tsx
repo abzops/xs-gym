@@ -5,7 +5,9 @@ import {
 } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { useAuth } from '../../app/auth';
 import { useGym } from '../../app/gym';
+import { isLimitKind, limitWords, type LimitKind } from '../../../supabase/functions/_shared/xsAiLimit';
 import { Sheet, useToast } from '../../components/ui';
 import { errorMessage } from '../../lib/errors';
 import { rpc, supabase } from '../../lib/supabase';
@@ -23,19 +25,27 @@ type Turn = {
 };
 type AgentReply = { reply?: string; heard?: string; pending?: Pending[]; actions?: Action[]; navigate?: string; changed?: string[] };
 type MicState = 'idle' | 'starting' | 'recording';
-/** The XS AI limit card (spec 7a). Words and time come from the server, in the language of the request. */
-type Limit = { kind: string; retry_at: string; title: string; text: string; time: string };
+/** The XS AI limit (spec 7a): which limit and when it is free again, from the server. The words are built here,
+ *  in the app's language. `fresh`: just refused, so the card says the last message was not done. */
+type Limit = { kind: LimitKind; retry_at: string; fresh?: boolean };
 /** An XS AI answer that is not a fault: the limit (a card) or "not answering now" (a calm line). */
 class AgentNotice extends Error {
   limit?: Limit; calm: boolean;
   constructor(message: string, limit?: Limit) { super(message); this.limit = limit; this.calm = true; }
 }
-const limitKey = (gymId: string) => `xs-ai-limit:${gymId}`;
-function savedLimit(gymId: string): Limit | null {
-  try {
-    const l = JSON.parse(localStorage.getItem(limitKey(gymId)) ?? 'null') as Limit | null;
-    return l && Date.parse(l.retry_at) > Date.now() ? l : null;
-  } catch { return null; }
+// Saved for this person in this gym, so another login on a shared phone is not blocked by someone else's limit.
+// A limit of the whole gym is also saved for the gym, because it stops everybody there.
+const limitKey = (gymId: string, userId?: string) => `xs-ai-limit:${gymId}${userId ? `:${userId}` : ''}`;
+function savedLimit(gymId: string, userId: string | undefined): Limit | null {
+  const read = (key: string) => {
+    try {
+      const l = JSON.parse(localStorage.getItem(key) ?? 'null') as Limit | null;
+      return l && isLimitKind(l.kind) && Date.parse(l.retry_at) > Date.now() ? { kind: l.kind, retry_at: l.retry_at, fresh: false } : null;
+    } catch { return null; }
+  };
+  const own = userId ? read(limitKey(gymId, userId)) : null;
+  const gym = read(limitKey(gymId));
+  return own ?? (gym && gym.kind.startsWith('gym_') ? gym : null);
 }
 
 const ICONS: Record<string, LucideIcon> = {
@@ -64,7 +74,7 @@ async function callAgent(body: Record<string, unknown>): Promise<AgentReply> {
     let msg = errorMessage(error);
     let body: { error?: string; limit?: Limit; notice?: string } | null = null;
     try { body = await (error as { context?: Response }).context?.json(); if (body?.error) msg = body.error; } catch { /* not JSON */ }
-    if (body?.limit) throw new AgentNotice(msg, body.limit);
+    if (body?.limit && isLimitKind(body.limit.kind)) throw new AgentNotice(msg, { kind: body.limit.kind, retry_at: String(body.limit.retry_at ?? ''), fresh: true });
     if (body?.notice === 'unavailable') throw new AgentNotice(msg);
     throw new Error(msg);
   }
@@ -74,6 +84,7 @@ async function callAgent(body: Record<string, unknown>): Promise<AgentReply> {
 /** XS AI: talk to the gym. Reads instantly; every change waits for Approve. */
 export function XsAiPanel({ onClose }: { onClose: () => void }) {
   const { gym } = useGym();
+  const { session } = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
   const navigate = useNavigate();
@@ -86,11 +97,23 @@ export function XsAiPanel({ onClose }: { onClose: () => void }) {
   const [seconds, setSeconds] = useState(0);
   const t = T[lang];
   // Over a limit: the card stands in place of the field until the time comes, also after closing and opening again.
-  const [limit, setLimitState] = useState<Limit | null>(() => savedLimit(gym.id));
+  const userId = session?.user.id;
+  const [limit, setLimitState] = useState<Limit | null>(() => savedLimit(gym.id, userId));
   const setLimit = (l: Limit | null) => {
     setLimitState(l);
-    try { if (l) localStorage.setItem(limitKey(gym.id), JSON.stringify(l)); else localStorage.removeItem(limitKey(gym.id)); } catch { /* private mode */ }
+    try {
+      if (l) {
+        const saved = JSON.stringify({ kind: l.kind, retry_at: l.retry_at });
+        localStorage.setItem(limitKey(gym.id, userId), saved);
+        if (l.kind.startsWith('gym_')) localStorage.setItem(limitKey(gym.id), saved);
+      } else {
+        // the time has come: forget this person's card, and the gym's once it is over too
+        localStorage.removeItem(limitKey(gym.id, userId));
+        if (!savedLimit(gym.id, undefined)) localStorage.removeItem(limitKey(gym.id));
+      }
+    } catch { /* private mode */ }
   };
+  const words = limit ? limitWords(limit.kind, limit.retry_at, lang, gym.timezone, !!limit.fresh) : null;
   useEffect(() => {
     if (!limit) return;
     const wait = Date.parse(limit.retry_at) - Date.now();
@@ -346,9 +369,9 @@ export function XsAiPanel({ onClose }: { onClose: () => void }) {
         {limit ? (
           // In place of the field and mic. Calm, not red (spec 7a). A card that waits for an answer stays usable above it.
           <div className="xsai-limit" role="status" data-testid="xsai-limit" data-kind={limit.kind}>
-            <p className="xsai-limit-title"><Clock aria-hidden /> <strong>{limit.title}</strong></p>
-            <p className="xsai-limit-text">{limit.text.split('{time}').map((part, i) => (
-              <span key={i}>{i > 0 && <strong>{limit.time}</strong>}{part}</span>
+            <p className="xsai-limit-title"><Clock aria-hidden /> <strong>{words!.title}</strong></p>
+            <p className="xsai-limit-text">{words!.text.split('{time}').map((part, i) => (
+              <span key={i}>{i > 0 && <strong>{words!.time}</strong>}{part}</span>
             ))}</p>
             {!turns.some((x) => x.decision === 'waiting') && (
               <button type="button" className="btn block xsai-limit-ok" onClick={onClose}>{lang === 'ml' ? 'ശരി' : 'OK'}</button>

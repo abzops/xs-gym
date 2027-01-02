@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { limitWords } from '../../supabase/functions/_shared/xsAiLimit';
 import { countFailedText, limitCard, limitTime, nameSkeleton, runAgent, tidy, type AgentEnv } from '../../supabase/functions/xs-ai/agent';
 
 // A fake Supabase + fake model. Every database write goes through /rpc/<name>,
@@ -257,5 +258,13 @@ describe('XS AI approval flow', () => {
       expect(String(err.message)).not.toMatch(/canceling|statement|timeout/);
       expect(h.modelCalls).toHaveLength(0);
     }
+  });
+
+  it('says "not done" only right after the refused message, in the app\'s language', () => {
+    const now = new Date('2026-11-14T10:00:00Z');
+    expect(limitWords('person_day', '2026-11-14T18:30:00Z', 'en', 'Asia/Kolkata', false, now).text)
+      .toBe('You can ask again {time}. Everything else in the app works as usual.');
+    expect(limitWords('person_day', '2026-11-14T18:30:00Z', 'ml', 'Asia/Kolkata', true, now).sentence)
+      .toBe('ഇന്നത്തെ XS AI പരിധി കഴിഞ്ഞു. അവസാനം പറഞ്ഞത് ചെയ്തിട്ടില്ല. നാളെ വീണ്ടും ചോദിക്കാം. ആപ്പിലെ ബാക്കിയെല്ലാം സാധാരണ പോലെ ഉപയോഗിക്കാം.');
   });
 });
