@@ -22,7 +22,8 @@ const ok = (c, m) => { checks++; if (!c) { fails++; console.log('FAIL ' + m); } 
 
 async function open(ent, { lang = 'en', w = 360, h = 740, text = 100, signedOut = false } = {}) {
   state.entitlements = ent;
-  const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+  // bypassCSP: the app's security rule would block the larger text size (Head of Software, 2 Jan)
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, bypassCSP: true });
   await ctx.addInitScript((l) => { try { localStorage.setItem('xs-lang', l); } catch { /* blocked */ } }, lang);
   await mockApi(ctx);
   if (signedOut) await ctx.addInitScript(() => { for (const k of Object.keys(localStorage)) if (k.endsWith('-auth-token')) localStorage.removeItem(k); });
@@ -31,6 +32,11 @@ async function open(ent, { lang = 'en', w = 360, h = 740, text = 100, signedOut 
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
+  const goto = page.goto.bind(page);
+  // every page opened here really has that text size
+  page.goto = async (...a) => { const r = await goto(...a);
+    const px = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize)).catch(() => 0);
+    ok(Math.abs(px - 16 * text / 100) < 0.5, `text size ${text}%: html is ${px}px on ${a[0]}`); return r; };
   return { ctx, page, errors };
 }
 
@@ -50,6 +56,13 @@ const cards = (page) => page.evaluate(() => [...document.querySelectorAll('.plan
 const cut = (page) => page.evaluate(() => {
   const out = [], vw = document.documentElement.clientWidth;
   if (document.documentElement.scrollWidth > vw + 1) out.push(`page ${document.documentElement.scrollWidth - vw}px too wide`);
+  // a card is never wider than its box, and nothing inside it runs past the card (Head of Software, 2 Jan: 3 px at 150%)
+  for (const c of document.querySelectorAll('.plan-card')) {
+    const g = c.parentElement.getBoundingClientRect(), r = c.getBoundingClientRect();
+    if (r.right > g.right + 0.5 || r.left < g.left - 0.5) out.push(`card ${Math.round(r.right - g.right)}px wider than its box`);
+    for (const el of c.querySelectorAll('*')) if (el.getClientRects().length && (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).display !== 'inline'))
+      out.push(`in the card: ${el.className || el.tagName} ${el.scrollWidth - el.clientWidth}px too wide`);
+  }
   for (const el of document.querySelectorAll('.plan-card *, .plan-fit, [data-testid="trial-only"], [data-testid="not-available"], .pr-faq dd')) {
     const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
     if (!own || !el.getClientRects().length) continue;
@@ -139,6 +152,24 @@ for (const [k, usage] of [['201 members', { members: 201, staff: 1 }], ['3 staff
   }
 }
 
+// 3b. A gym that pays for Starter can always renew it, also with 201 members or 3 staff logins (2 Jan): its pay
+//     button stays, nothing tells it to write to us instead, and the popup after its period offers to pay.
+for (const [k, usage] of [['201 members', { members: 201, staff: 1 }], ['3 staff logins', { members: 20, staff: 3 }]]) for (const lang of ['en', 'ml']) {
+  const { ctx, page } = await open({ ...ENTITLEMENTS.starter, usage }, { lang });
+  await page.goto(`${home}/billing`); await page.locator('.plan-card').first().waitFor(); await page.waitForTimeout(300);
+  ok(await page.locator('.plan-go').count() === 1 && await page.getByTestId('bigger-gym').count() === 0, `paying Starter, ${k}, ${lang}: pay button, no "write to us"`);
+  await ctx.close();
+  const END2 = new Date(Date.now() - 3600_000).toISOString(), BY2 = new Date(Date.now() + 36 * 3600_000).toISOString();
+  const pastDue = { ...ENTITLEMENTS.starter, usage, effective_state: 'PAST_DUE', current_period_end: END2, today_ist: new Date().toISOString().slice(0, 10),
+    end_notice: { kind: 'plan', stage: 'pay_by', ends_at: END2, days_left: null, pay_by: BY2, extra_days: 2 } };
+  const o2 = await open(pastDue, { lang });
+  await o2.page.goto(home); await o2.page.locator('.end-dialog').waitFor(); await o2.page.waitForTimeout(300);
+  const t = await o2.page.locator('.end-dialog').innerText();
+  ok(!t.includes(lang === 'ml' ? 'പോരാ' : 'needs more than'), `paying Starter, ${k}, ${lang}: popup asks to pay, not to write`);
+  ok((await o2.page.getByTestId('end-banner').innerText().catch(() => '')).length > 0, `paying Starter, ${k}, ${lang}: top line shown`);
+  await o2.ctx.close();
+}
+
 // 4. Starter gym: Analytics opens on Dues; Overview and Enquiries say they can't be bought now, with no plan button.
 { const { ctx, page } = await open(ENTITLEMENTS.starter);
   await page.goto(`${home}/analytics`);
@@ -178,10 +209,15 @@ for (const lang of ['en', 'ml']) {
     ok(t.includes(lang === 'ml' ? 'നിങ്ങളുടെ ജിമ്മിന് Starter പോരാ. അതിനു മുമ്പ് ഞങ്ങൾക്ക് എഴുതൂ.' : 'Your gym needs more than Starter. Write to us before then.'), `${lang} popup, bigger gym: write to us`);
     ok(t.includes(lang === 'ml' ? 'ഞങ്ങൾക്ക് എഴുതൂ' : 'Write to us'), `${lang} popup, bigger gym: button`);
     await shot(page, `${lang}-popup-bigger`);
+    // "Write to us" in the popup opens the Subscription page with the address (no mail link: a phone may have no mail app)
+    await page.locator('.end-dialog').getByRole('button', { name: lang === 'ml' ? 'ഞങ്ങൾക്ക് എഴുതൂ' : 'Write to us' }).click();
+    await page.waitForURL(/\/billing$/); await page.getByTestId('bigger-gym').waitFor();
+    ok((await page.getByTestId('bigger-gym').innerText()).includes(CONTACT), `${lang} popup button: Subscription page with the address`);
+    await page.goto(home); await page.waitForTimeout(400);
     await page.keyboard.press('Escape'); await page.waitForTimeout(300);
     const banner = page.getByTestId('end-banner');
     ok((await banner.innerText()).includes(lang === 'ml' ? 'ട്രയൽ കഴിഞ്ഞു.' : 'Free trial ended. Write to us by'), `${lang} top line, bigger gym`);
-    ok(await banner.getByRole('link').getAttribute('href') === `mailto:${CONTACT}`, `${lang} top line opens the address`);
+    ok(/\/billing$/.test(await banner.getByRole('link').getAttribute('href')), `${lang} top line opens the Subscription page, where the address is`);
     await page.goto(`${home}/billing`); await page.getByTestId('sub-card').waitFor();
     ok((await page.getByTestId('sub-card').innerText()).includes(lang === 'ml' ? '-ന് മുമ്പ് ഞങ്ങൾക്ക് എഴുതൂ. അതുവരെ ആപ്പ് പഴയതുപോലെ ഉപയോഗിക്കാം.' : 'Until then the app works as usual.'), `${lang} black card, bigger gym`);
     ok((await page.getByTestId('sub-card').innerText()).includes(lang === 'ml' ? 'ഞങ്ങൾക്ക് എഴുതൂ' : 'Write to us before'), `${lang} black card says write to us`);

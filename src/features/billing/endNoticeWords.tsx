@@ -11,16 +11,17 @@ export type NoticePrice = { amount: string; yearly: boolean; plan?: string; only
 const trial = (n: EndNotice) => n.kind === 'trial';
 
 /** Banner, in the app's one language. `payHref` = the owner's Subscription page; null for staff. */
-export function bannerWords(n: EndNotice, payHref: string | null, lang: 'en' | 'ml' = 'en', contact?: string | null): BannerWords {
-  if (contact && payHref && n.stage !== 'ending') return biggerBanner(n, contact, lang);
+export function bannerWords(n: EndNotice, payHref: string | null, lang: 'en' | 'ml' = 'en', bigger = false): BannerWords {
+  if (bigger && payHref && n.stage !== 'ending') return biggerBanner(n, payHref, lang);
   const w = bannerBoth(n, payHref);
   return { ...w, lines: w.lines.filter((l) => l.lang === lang),
     action: w.action && { ...w.action, label: lang === 'ml' ? 'അടയ്ക്കൂ' : w.action.label } };
 }
 
-/** A gym bigger than the plans on sale (spec 6a): write to us instead of paying. The link opens the address. */
-function biggerBanner(n: EndNotice, contact: string, lang: 'en' | 'ml'): BannerWords {
-  const action = { label: lang === 'ml' ? 'ഞങ്ങൾക്ക് എഴുതൂ' : 'Write to us', href: `mailto:${contact}` };
+/** A gym bigger than the plans on sale (spec 6a): write to us instead of paying. The link opens the Subscription
+ *  page, where the address is written: a mail link does nothing on a phone without a mail app (2 Jan). */
+function biggerBanner(n: EndNotice, subscriptionHref: string, lang: 'en' | 'ml'): BannerWords {
+  const action = { label: lang === 'ml' ? 'ഞങ്ങൾക്ക് എഴുതൂ' : 'Write to us', href: subscriptionHref, icon: 'message' as const };
   const text = n.stage === 'view_only'
     ? (lang === 'ml' ? 'പ്ലാൻ കഴിഞ്ഞു. തുടരാൻ ഞങ്ങൾക്ക് എഴുതൂ' : 'Your plan has ended. Write to us to add or change again')
     : lang === 'ml' ? `${trial(n) ? 'ട്രയൽ' : 'പ്ലാൻ'} കഴിഞ്ഞു. ${dateTimeMl(n.pay_by)}-ന് മുമ്പ് ഞങ്ങൾക്ക് എഴുതൂ`
@@ -96,7 +97,7 @@ export function popupWords(n: EndNotice, isOwner: boolean, price: NoticePrice): 
   };
 }
 
-/** Popup for a gym bigger than the plans on sale (spec 6a). The button opens the address. */
+/** Popup for a gym bigger than the plans on sale (spec 6a). The button opens the Subscription page with the address. */
 function biggerPopup(n: EndNotice, plan: string): PopupWords {
   const last = n.stage === 'last_day';
   return {

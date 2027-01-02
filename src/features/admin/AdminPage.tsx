@@ -366,6 +366,7 @@ const SETTING_FIELDS: Array<{ k: string; label: string; type: 'text' | 'number' 
   { k: 'supplier_address', label: 'Address on invoices', type: 'text' },
   { k: 'supplier_state_code', label: 'State code', type: 'text' },
   { k: 'support_email', label: 'Billing email', type: 'text' },
+  { k: 'more_contact', label: '"Write to us" for gyms bigger than the plans on sale (empty: the billing email)', type: 'text', hint: 'Shown to owners who can\'t buy a plan that fits. It must be an address or number that somebody reads' },
   { k: 'invoice_prefix', label: 'Invoice prefix', type: 'text' },
   { k: 'payment_terms', label: 'Payment terms (shown to customers)', type: 'text' },
   { k: 'allow_provisional_checkout', label: 'Allow TEST checkout on provisional prices', type: 'bool' },

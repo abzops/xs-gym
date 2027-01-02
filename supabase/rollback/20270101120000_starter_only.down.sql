@@ -80,6 +80,35 @@ begin
 end;
 $$;
 
+create or replace function public.admin_update_billing_settings(p_patch jsonb, p_reason text)
+returns public.saas_billing_settings language plpgsql security definer set search_path = '' as $$
+declare b public.saas_billing_settings; r public.saas_billing_settings; k text; v_reason text := private.require_reason(p_reason);
+begin
+  perform private.require_platform('owner');
+  for k in select jsonb_object_keys(p_patch) loop
+    if k not in ('default_trial_days', 'trial_plan_id', 'past_due_days', 'grace_days', 'expired_access', 'test_payments_grant_access',
+                 'allow_provisional_checkout', 'gst_status', 'gstin', 'gst_rate_bp', 'prices_include_gst', 'sac_code', 'legal_name',
+                 'supplier_address', 'supplier_state_code', 'support_email', 'invoice_prefix', 'payment_terms') then
+      raise exception 'XS422: % cannot be changed here', k using errcode = '22023';
+    end if;
+  end loop;
+  select * into b from public.saas_billing_settings where id for update;
+  r := jsonb_populate_record(b, p_patch);
+  r.updated_at := now(); r.updated_by := auth.uid();
+  if r.gst_status = 'registered' and r.gstin is null then raise exception 'XS422: enter the GSTIN to mark GST as registered' using errcode = '22023'; end if;
+  update public.saas_billing_settings s set
+    default_trial_days = r.default_trial_days, trial_plan_id = r.trial_plan_id, past_due_days = r.past_due_days, grace_days = r.grace_days,
+    expired_access = r.expired_access, test_payments_grant_access = r.test_payments_grant_access,
+    allow_provisional_checkout = r.allow_provisional_checkout, gst_status = r.gst_status, gstin = r.gstin, gst_rate_bp = r.gst_rate_bp,
+    prices_include_gst = r.prices_include_gst, sac_code = r.sac_code, legal_name = r.legal_name, supplier_address = r.supplier_address,
+    supplier_state_code = r.supplier_state_code, support_email = r.support_email, invoice_prefix = r.invoice_prefix,
+    payment_terms = r.payment_terms, updated_at = r.updated_at, updated_by = r.updated_by
+  where s.id returning * into r;
+  perform private.admin_log('settings.update', 'billing_settings', 'singleton', v_reason, to_jsonb(b), to_jsonb(r));
+  return r;
+end;
+$$;
+
 drop function if exists private.saas_can_buy(uuid, text);
 drop function if exists private.saas_more_contact();
 alter table public.saas_billing_settings drop column if exists more_contact;

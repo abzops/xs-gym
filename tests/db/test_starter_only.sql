@@ -45,6 +45,32 @@ select t.gym('so3'); select t.paid_period('so3', 'growth', 'monthly', now() - in
 select t.eq((t.quote('so3', 'growth', 'monthly')->>'plan_id'), 'growth', 'renew: a gym paying for Growth may renew it');
 select t.fails($$select t.quote('so3', 'pro', 'monthly')$$, 'XS422', 'renew: but not buy Pro');
 
+-- A gym that pays for Starter can always renew it, also with more staff logins or members than Starter has
+-- (it can get there during the trial). The limits only stop adding more.
+select t.gym('so5');
+insert into auth.users (id, email) select gen_random_uuid(), 'so5.staff' || n || '@test.local' from generate_series(1, 3) n;
+select set_config('request.jwt.claim.sub', t.id('u_so5')::text, false);
+select public.save_staff(t.id('g_so5'), 'so5.staff' || n || '@test.local', 'reception') from generate_series(1, 3) n;
+reset role;
+select t.paid_period('so5', 'starter', 'monthly', now() - interval '3 days', private.saas_add_months(now() - interval '3 days', 1));
+select t.eq(private.active_staff_count(t.id('g_so5')), 3, 'renew: the gym has 3 staff logins, one more than Starter');
+select t.eq((t.quote('so5', 'starter', 'monthly')->>'plan_id'), 'starter', 'renew: it can still pay for the next Starter period');
+select t.eq((t.quote('so5', 'starter', 'annual')->>'plan_id'), 'starter', 'renew: or a Starter year');
+
+-- Our admin page changes the contact; an empty one means the support address.
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000f1', false);
+select public.admin_update_billing_settings('{"more_contact": "gyms@test.local"}', 'test: contact for bigger gyms');
+reset role;
+select t.eq(public.public_pricing()#>>'{terms,more_contact}', 'gyms@test.local', 'admin: contact set on the admin page');
+set role authenticated;
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000f2', false);
+select t.fails($$select public.admin_update_billing_settings('{"more_contact": "x@test.local"}', 'test')$$, 'XS403', 'admin: a viewer cannot change it');
+select set_config('request.jwt.claim.sub', '00000000-0000-0000-0000-0000000000f1', false);
+select public.admin_update_billing_settings('{"more_contact": "  "}', 'test: back to the support address');
+reset role;
+select t.eq(public.public_pricing()#>>'{terms,more_contact}', (select support_email from public.saas_billing_settings), 'admin: empty means the support address');
+
 -- A payment started before the close still arrives and is applied.
 update public.saas_plans set can_buy = true where id = 'pro';
 select t.plink('so4x', 'a', 'pro', 'monthly') from (select t.gym('so4x')) g;

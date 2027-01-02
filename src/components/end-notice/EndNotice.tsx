@@ -9,7 +9,7 @@ import './end-notice.css';
 import { LangSwitch, type SwitchLang } from './LangSwitch';
 
 /** Banner: first line bold (English), second line (Malayalam). The app passes every word. */
-export type BannerWords = { lines: { lang: string; text: string }[]; tone: 'info' | 'warn' | 'bad'; action?: { label: string; href: string } };
+export type BannerWords = { lines: { lang: string; text: string }[]; tone: 'info' | 'warn' | 'bad'; action?: { label: string; href: string; icon?: 'message' } };
 /** One language's words for the popup. */
 export type PopupLangWords = { title: string; lines: ReactNode[]; primary: string; secondary?: string };
 export type PopupWords = Record<SwitchLang, PopupLangWords>;
@@ -21,9 +21,8 @@ export function EndNoticeBanner({ words }: { words: BannerWords }) {
       <span className="end-banner-text">
         {words.lines.map((l, i) => <span key={l.lang} lang={l.lang} className={i === 0 ? 'first' : 'second'}>{l.text}</span>)}
       </span>
-      {words.action && (words.action.href.startsWith('mailto:')
-        ? <a className="end-banner-pay" href={words.action.href}><MessageCircle size={18} aria-hidden /> {words.action.label}</a>
-        : <NavLink className="end-banner-pay" to={words.action.href}><CreditCard size={18} aria-hidden /> {words.action.label}</NavLink>)}
+      {words.action && <NavLink className="end-banner-pay" to={words.action.href}>
+        {words.action.icon === 'message' ? <MessageCircle size={18} aria-hidden /> : <CreditCard size={18} aria-hidden />} {words.action.label}</NavLink>}
     </div>
   );
 }

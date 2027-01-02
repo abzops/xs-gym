@@ -21,7 +21,7 @@ import './billing.css';
 import '../settings/profile.css';
 import { CycleSwitch, PlanCards, taxLine } from './PlanCards';
 import { statusLine } from './status';
-import { biggerGym } from './noticePrice';
+import { biggerGym, paidPlanId } from './noticePrice';
 import { LEGAL } from '../../../supabase/functions/_shared/legal';
 import { LegalLinks, legalHref } from '../legal/LegalPage';
 import { LangSwitch } from '../../components/end-notice/LangSwitch';
@@ -102,7 +102,8 @@ export function BillingPage() {
     if (!owner) return null;
     if (!price) return <button className="btn block" disabled>{sw.notSoldBtn(cycle !== 'monthly')}</button>;
     // A gym bigger than this plan: no pay button and no trial line; a box to write to us (spec 6a).
-    if (!fitsPlan(p, ent)) {
+    // The plan the gym pays for can always be renewed, whatever the limits (2 Jan).
+    if (!fitsPlan(p, ent) && paidPlanId(ent) !== p.id) {
       const contact = pricing.data?.terms.more_contact ?? pricing.data?.terms.support_email ?? 'support@xelorsoft.com';
       const [user, host] = contact.split('@');
       return (

@@ -1,8 +1,10 @@
 /* XS Gym billing, pricing and Xelorsoft admin. Uses the app's tokens only. */
 
 /* ---------- plan cards (pricing page and Subscription) ---------- */
-.plan-grid { display: grid; gap: 14px; grid-template-columns: 1fr; }
-@media (min-width: 860px) { .plan-grid { grid-template-columns: repeat(3, 1fr); align-items: stretch; } }
+/* minmax(0, …): a long Malayalam word or large text never makes a card wider than its box (2 Jan) */
+.plan-grid { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.plan-card { min-width: 0; overflow-wrap: break-word; }
+@media (min-width: 860px) { .plan-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: stretch; } }
 .plan-card {
   position: relative; display: flex; flex-direction: column; gap: 14px;
   background: var(--paper); border: 1px solid var(--hair); border-radius: var(--r-xl); padding: 22px 20px 20px;
@@ -24,7 +26,7 @@
 .bigger-gym .bigger-title { font-size: min(1.0625rem, 6.4vw); }
 .bigger-gym .bigger-write { min-height: 3rem; }
 .bigger-gym .bigger-address { text-align: center; color: var(--graphite); user-select: all; }
-.plan-card .plan-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.plan-card .plan-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .plan-card h3 { margin: 0; font-size: var(--t-lg); font-weight: 700; letter-spacing: -0.01em; }
 .plan-card .tagline { margin: 0; color: var(--graphite); font-size: var(--t-sm); min-height: 2.6em; }
 .plan-price { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
